@@ -160,10 +160,14 @@ export class Journal {
     return rows.map((row) => this.toMessage(row));
   }
 
-  room(roomId: string, limit = 200): ChatMessage[] {
+  /** The newest `limit` messages of a room, oldest first; `before` keeps only those received before that time. */
+  room(roomId: string, limit = 200, before = Number.MAX_SAFE_INTEGER): ChatMessage[] {
     const rows = this.db
-      .prepare("SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq")
-      .all(roomId, limit) as unknown as InboundRow[];
+      .prepare(
+        `SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? AND received_at < ? ORDER BY seq DESC LIMIT ?)
+         ORDER BY seq`,
+      )
+      .all(roomId, before, limit) as unknown as InboundRow[];
     return rows.map((row) => this.toMessage(row));
   }
 

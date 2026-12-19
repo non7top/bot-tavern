@@ -4,6 +4,8 @@ export class RoomState {
   readonly peers = new Map<string, PeerInfo>();
   maxAutoTurns: number;
   remainingTurns: number;
+  /** Handle of the peer that answers user messages with no @mention; null means everyone does. */
+  defaultResponder: string | null = null;
 
   constructor(
     readonly id: string,
@@ -47,6 +49,7 @@ export class RoomState {
       maxAutoTurns: this.maxAutoTurns,
       remainingTurns: this.remainingTurns,
       paused: this.paused,
+      defaultResponder: this.defaultResponder,
       peers: [...this.peers.values()],
       updatedAt: now,
     };
