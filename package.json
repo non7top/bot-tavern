@@ -5,13 +5,14 @@
   "description": "Group chat rooms for AI coding agents that share a working directory.",
   "license": "MIT",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "hub"
   ],
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "npm run build -w @bot-tavern/protocol && npm run build -w @bot-tavern/hub-core",
+    "build": "npm run build -w @bot-tavern/protocol && npm run build -w @bot-tavern/hub-core && npm run build -w @bot-tavern/hub",
     "lint": "biome lint .",
     "typecheck": "npm run build && npm run typecheck --workspaces --if-present",
     "test": "npm run build && npm run test --workspaces --if-present"

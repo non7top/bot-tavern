@@ -1,0 +1,230 @@
+import {
+  type ChatMessage,
+  type EventMap,
+  type EventName,
+  HUB_PEER_NAME,
+  type MessageAction,
+  type PeerInfo,
+  type Room,
+  type Sender,
+  USER_HANDLE,
+} from "@bot-tavern/protocol";
+import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub-core";
+import { PreludeTransport } from "./prelude.js";
+import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
+import { type InboundFacts, procParent, resolveSender } from "./sender.js";
+
+export type HubEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[EventName];
+
+export class HubError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const ERR_INVALID = -32602;
+export const ERR_NOT_FOUND = -32001;
+
+export interface HubOptions {
+  journalPath: string;
+  selfPid: number;
+  scan: () => ScannedSession[];
+  transport: Transport;
+  parentOf?: (pid: number) => number | null;
+  maxAutoTurns?: number;
+  /** A verified sender missing from the registry is usually a session that registered a moment ago. */
+  resolveRetry?: { attempts: number; delayMs: number };
+}
+
+export interface InboundFrame extends InboundFacts {
+  text: string;
+}
+
+const user: Sender = { handle: USER_HANDLE, name: USER_HANDLE, sessionId: null, trust: "verified" };
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export class Hub {
+  readonly journal: Journal;
+  readonly registry: Registry;
+  private readonly router: Router;
+  private readonly transport: PreludeTransport;
+  private readonly listeners = new Set<(event: HubEvent) => void>();
+
+  constructor(private readonly options: HubOptions) {
+    this.journal = new Journal(options.journalPath);
+    this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns });
+    this.transport = new PreludeTransport(options.transport);
+    this.router = new Router(this.journal, this.transport, {
+      created: (message) => this.emit({ name: "message_created", params: { message } }),
+      updated: (message) => this.emit({ name: "message_updated", params: { message } }),
+      paused: (roomId) => this.emit({ name: "room_paused", params: { roomId } }),
+    });
+  }
+
+  subscribe(listener: (event: HubEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Rescans sessions, announces joins, leaves and status changes, and retries what was waiting on a peer. */
+  async refresh(): Promise<RegistryChange[]> {
+    const changes = this.registry.sync(this.options.scan());
+    for (const change of changes) {
+      this.emit({
+        name: "peer_status_changed",
+        params: { roomId: change.roomId, handle: change.peer.handle, status: change.peer.status },
+      });
+    }
+    if (changes.some((c) => c.kind !== "status")) {
+      this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
+    }
+    const rejoined = new Set(changes.filter((c) => c.kind === "joined").map((c) => c.roomId));
+    for (const roomId of rejoined) {
+      const room = this.registry.rooms.get(roomId);
+      if (room) {
+        await this.releaseHeld(room, "failed");
+      }
+    }
+    return changes;
+  }
+
+  /** An agent's message arriving at the hub's socket. It is journaled before anything else happens. */
+  async onInbound(frame: InboundFrame): Promise<ChatMessage> {
+    const { attempts, delayMs } = this.options.resolveRetry ?? { attempts: 3, delayMs: 300 };
+    const parentOf = this.options.parentOf ?? procParent;
+    let resolution = resolveSender(frame, this.registry, this.options.selfPid, parentOf);
+    for (let n = 0; n < attempts && frame.peerPid !== null && resolution.sender.trust !== "verified"; n++) {
+      await sleep(delayMs);
+      await this.refresh();
+      resolution = resolveSender(frame, this.registry, this.options.selfPid, parentOf);
+    }
+    const message = await this.router.handle(resolution.room, {
+      sender: resolution.sender,
+      peerPid: frame.peerPid,
+      text: frame.text,
+    });
+    if (message.state === "quarantined" && resolution.sender.trust === "claimed" && resolution.room) {
+      await this.noticeClaimedSender(resolution.room, resolution.sender.handle);
+    }
+    return message;
+  }
+
+  listRooms(): Room[] {
+    return [...this.registry.rooms.values()].map((room) => room.snapshot());
+  }
+
+  listMessages(roomId: string, before?: number, limit = 200): ChatMessage[] {
+    this.mustRoom(roomId);
+    return this.journal.room(roomId, limit, before);
+  }
+
+  async sendUserMessage(roomId: string, text: string): Promise<ChatMessage> {
+    const room = this.mustRoom(roomId);
+    return this.router.handle(room, { sender: user, peerPid: null, text });
+  }
+
+  setAutoTurns(roomId: string, max: number): Room {
+    if (!Number.isInteger(max) || max < 0) {
+      throw new HubError(ERR_INVALID, "max must be a non-negative integer");
+    }
+    const room = this.mustRoom(roomId);
+    room.setMaxAutoTurns(max);
+    return room.snapshot();
+  }
+
+  async resumeRoom(roomId: string, turns?: number): Promise<Room> {
+    const room = this.mustRoom(roomId);
+    room.resume(turns);
+    await this.releaseHeld(room, "held");
+    return room.snapshot();
+  }
+
+  async mutePeer(roomId: string, handle: string, muted: boolean): Promise<Room> {
+    const room = this.mustRoom(roomId);
+    this.registry.setMuted(room, handle, muted);
+    if (!muted) {
+      await this.releaseHeld(room, "held");
+    }
+    return room.snapshot();
+  }
+
+  setDefaultResponder(roomId: string, handle: string | null): Room {
+    const room = this.mustRoom(roomId);
+    if (handle !== null) {
+      this.peerFor(room, handle);
+    }
+    this.registry.setDefaultResponder(room, handle);
+    return room.snapshot();
+  }
+
+  setRolePrompt(roomId: string, handle: string, rolePrompt: string): Room {
+    const room = this.mustRoom(roomId);
+    const peer = this.registry.setRolePrompt(room, handle, rolePrompt);
+    this.transport.forget(peer.sessionId);
+    return room.snapshot();
+  }
+
+  async resolveMessage(messageId: string, action: MessageAction, roomId?: string, handle?: string): Promise<ChatMessage> {
+    const message = this.journal.get(messageId);
+    if (!message) {
+      throw new HubError(ERR_NOT_FOUND, `no message ${messageId}`);
+    }
+    if (action === "archive") {
+      return this.router.archive(messageId);
+    }
+    const room = this.mustRoom(roomId ?? message.roomId);
+    const peer = this.peerFor(room, handle ?? message.sender.handle);
+    const sender: Sender = { handle: peer.handle, name: peer.name, sessionId: peer.sessionId, trust: "verified" };
+    return this.router.release(messageId, room, sender);
+  }
+
+  close(): void {
+    this.listeners.clear();
+    this.journal.close();
+  }
+
+  private async releaseHeld(room: RoomState, state: "held" | "failed"): Promise<void> {
+    const waiting = this.journal.byState(state).filter((m) => m.roomId === room.id);
+    for (const message of waiting) {
+      await this.router.redeliver(message.id, room);
+    }
+  }
+
+  private async noticeClaimedSender(room: RoomState, handle: string): Promise<void> {
+    const peer = room.peers.get(handle);
+    if (!peer) {
+      return;
+    }
+    const text = `[From: ${HUB_PEER_NAME} -> @${handle}] your last message could not be verified and is waiting for the user to review it.`;
+    try {
+      await this.transport.send(peer, text);
+    } catch {
+      // The notice is a courtesy; the message itself is already journaled.
+    }
+  }
+
+  private emit(event: HubEvent): void {
+    for (const listener of this.listeners) {
+      listener(event);
+    }
+  }
+
+  private mustRoom(roomId: string): RoomState {
+    const room = this.registry.rooms.get(roomId);
+    if (!room) {
+      throw new HubError(ERR_NOT_FOUND, `no room ${roomId}`);
+    }
+    return room;
+  }
+
+  private peerFor(room: RoomState, handle: string): PeerInfo {
+    const peer = room.peers.get(handle);
+    if (!peer) {
+      throw new HubError(ERR_NOT_FOUND, `no peer @${handle} in room ${room.id}`);
+    }
+    return peer;
+  }
+}

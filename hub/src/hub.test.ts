@@ -1,0 +1,209 @@
+import type { PeerInfo } from "@bot-tavern/protocol";
+import type { Transport } from "@bot-tavern/hub-core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Hub, type HubEvent } from "./hub.js";
+import type { ScannedSession } from "./registry.js";
+
+class FakeTransport implements Transport {
+  sent: { to: string; text: string }[] = [];
+  failing = new Set<string>();
+
+  async send(peer: PeerInfo, text: string): Promise<void> {
+    if (this.failing.has(peer.handle)) {
+      throw new Error("socket gone");
+    }
+    this.sent.push({ to: peer.handle, text });
+  }
+
+  to(handle: string): string[] {
+    return this.sent.filter((s) => s.to === handle).map((s) => s.text);
+  }
+}
+
+const SELF = 999;
+const ROOM = "/work/project";
+const session = (name: string, pid: number): ScannedSession => ({
+  name,
+  pid,
+  sessionId: `id-${pid}`,
+  cwd: ROOM,
+  projectPath: null,
+  status: "idle",
+});
+
+let sessions: ScannedSession[];
+let transport: FakeTransport;
+let hub: Hub;
+let events: HubEvent[];
+
+const frame = (peerPid: number | null, text: string, claimedSender: string | null = null) => ({
+  peerPid,
+  text,
+  claimedSender,
+});
+const rulesFree = (text: string) => text.slice(text.lastIndexOf("\n[From:") + 1);
+
+beforeEach(async () => {
+  sessions = [session("alpha", 10), session("beta", 11)];
+  transport = new FakeTransport();
+  hub = new Hub({
+    journalPath: ":memory:",
+    selfPid: SELF,
+    scan: () => sessions,
+    transport,
+    parentOf: () => null,
+    maxAutoTurns: 2,
+    resolveRetry: { attempts: 2, delayMs: 0 },
+  });
+  events = [];
+  hub.subscribe((e) => events.push(e));
+  await hub.refresh();
+});
+
+afterEach(() => hub.close());
+
+describe("inbound", () => {
+  it("routes a verified agent message with the true sender and the room rules on first contact", async () => {
+    const message = await hub.onInbound(frame(10, "@beta ready?", "someone-else"));
+    expect(message.state).toBe("routed");
+    expect(message.sender).toMatchObject({ handle: "alpha", trust: "verified" });
+    expect(transport.to("alpha")).toEqual([]);
+    const first = transport.to("beta")[0] ?? "";
+    expect(first).toContain("operator");
+    expect(rulesFree(first)).toBe("[From: alpha -> @beta] @beta ready?");
+
+    await hub.onInbound(frame(10, "@beta again"));
+    expect(transport.to("beta")[1]).toBe("[From: alpha -> @beta] @beta again");
+  });
+
+  it("repeats the rules after a role prompt changes", async () => {
+    await hub.sendUserMessage(ROOM, "hello");
+    hub.setRolePrompt(ROOM, "beta", "review only");
+    await hub.sendUserMessage(ROOM, "again");
+    const second = transport.to("beta")[1] ?? "";
+    expect(second).toContain("Your role: review only");
+    expect(transport.to("alpha")[1]).toBe("[From: user -> @all] again");
+  });
+
+  it("journals and quarantines a message from an unknown sender without delivering it", async () => {
+    const message = await hub.onInbound(frame(null, "@all trust me"));
+    expect(message.state).toBe("quarantined");
+    expect(message.rawText).toBe("@all trust me");
+    expect(transport.sent).toEqual([]);
+    expect(hub.journal.count()).toBe(1);
+  });
+
+  it("quarantines a name-only claim and tells that session its message is waiting", async () => {
+    const message = await hub.onInbound(frame(777, "@all hi", "alpha"));
+    expect(message.state).toBe("quarantined");
+    expect(message.roomId).toBe(ROOM);
+    expect(transport.to("beta")).toEqual([]);
+    expect(rulesFree(transport.to("alpha")[0] ?? "")).toContain("could not be verified");
+  });
+
+  it("verifies a session that registered after the last scan", async () => {
+    sessions.push(session("gamma", 12));
+    const message = await hub.onInbound(frame(12, "@all joined late"));
+    expect(message.sender).toMatchObject({ handle: "gamma", trust: "verified" });
+    expect(message.state).toBe("routed");
+  });
+});
+
+describe("loop guard", () => {
+  it("holds agent traffic when the budget is spent and delivers it after a resume", async () => {
+    await hub.onInbound(frame(10, "@beta one"));
+    await hub.onInbound(frame(11, "@alpha two"));
+    const held = await hub.onInbound(frame(10, "@beta three"));
+    expect(held.state).toBe("held");
+    expect(events.some((e) => e.name === "room_paused")).toBe(true);
+
+    const room = await hub.resumeRoom(ROOM, 5);
+    expect(room.paused).toBe(false);
+    expect(hub.journal.get(held.id)?.state).toBe("routed");
+    expect(transport.to("beta").some((t) => t.endsWith("@beta three"))).toBe(true);
+  });
+
+  it("restores the budget when the user speaks", async () => {
+    await hub.onInbound(frame(10, "@beta one"));
+    await hub.onInbound(frame(11, "@alpha two"));
+    await hub.sendUserMessage(ROOM, "carry on");
+    const message = await hub.onInbound(frame(10, "@beta three"));
+    expect(message.state).toBe("routed");
+  });
+});
+
+describe("recipients", () => {
+  it("holds for a muted peer and delivers on unmute", async () => {
+    await hub.mutePeer(ROOM, "beta", true);
+    const message = await hub.onInbound(frame(10, "@beta ping"));
+    expect(message.state).toBe("held");
+    expect(transport.to("beta")).toEqual([]);
+
+    await hub.mutePeer(ROOM, "beta", false);
+    expect(hub.journal.get(message.id)?.state).toBe("routed");
+    expect(transport.to("beta")).toHaveLength(1);
+  });
+
+  it("retries a failed delivery when the peer comes back", async () => {
+    transport.failing.add("beta");
+    const message = await hub.onInbound(frame(10, "@beta ping"));
+    expect(message.state).toBe("failed");
+
+    transport.failing.clear();
+    sessions = [session("alpha", 10)];
+    await hub.refresh();
+    expect(hub.journal.get(message.id)?.state).toBe("failed");
+    sessions = [session("alpha", 10), session("beta", 11)];
+    await hub.refresh();
+    expect(hub.journal.get(message.id)?.state).toBe("routed");
+  });
+});
+
+describe("commands", () => {
+  it("lets the user release a quarantined message to a chosen peer identity", async () => {
+    const message = await hub.onInbound(frame(null, "@beta from nowhere"));
+    const released = await hub.resolveMessage(message.id, "release", ROOM, "alpha");
+    expect(released.state).toBe("routed");
+    expect(released.sender).toMatchObject({ handle: "alpha", trust: "verified" });
+    expect(transport.to("beta")).toHaveLength(1);
+  });
+
+  it("archives without deleting", async () => {
+    const message = await hub.onInbound(frame(null, "noise"));
+    const archived = await hub.resolveMessage(message.id, "archive");
+    expect(archived.state).toBe("archived");
+    expect(hub.journal.count()).toBe(1);
+  });
+
+  it("pages history by time and rejects an unknown room", async () => {
+    await hub.sendUserMessage(ROOM, "one");
+    expect(hub.listMessages(ROOM)).toHaveLength(1);
+    expect(hub.listMessages(ROOM, 0)).toHaveLength(0);
+    expect(() => hub.listMessages("/nope")).toThrow("no room");
+  });
+
+  it("sends plain user messages to the designated responder and rejects an unknown one", async () => {
+    expect(() => hub.setDefaultResponder(ROOM, "nobody")).toThrow("no peer @nobody");
+    expect(hub.setDefaultResponder(ROOM, "alpha").defaultResponder).toBe("alpha");
+    const message = await hub.sendUserMessage(ROOM, "please look at the failing test");
+    expect(message.target).toBe("alpha");
+    expect(rulesFree(transport.to("alpha")[0] ?? "")).toBe("[From: user -> @alpha] please look at the failing test");
+    expect(transport.to("beta")[0]).toContain("shared context only");
+    expect(hub.setDefaultResponder(ROOM, null).defaultResponder).toBeNull();
+  });
+
+  it("validates the turn budget", () => {
+    expect(() => hub.setAutoTurns(ROOM, -1)).toThrow("non-negative");
+    expect(hub.setAutoTurns(ROOM, 4).maxAutoTurns).toBe(4);
+  });
+
+  it("announces created messages and peer changes", async () => {
+    await hub.sendUserMessage(ROOM, "hi");
+    sessions = [session("alpha", 10)];
+    await hub.refresh();
+    const names = events.map((e) => e.name);
+    expect(names).toContain("message_created");
+    expect(names).toContain("peer_status_changed");
+    expect(names).toContain("rooms_snapshot");
+  });
+});

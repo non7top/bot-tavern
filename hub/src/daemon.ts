@@ -1,0 +1,58 @@
+import { HUB_PEER_NAME } from "@bot-tavern/protocol";
+import { ClaudeClient } from "claude-chatter";
+import { ChatterTransport, scanSessions } from "./chatter.js";
+import { Hub } from "./hub.js";
+
+export interface DaemonOptions {
+  journalPath: string;
+  /** Becomes the hub's own project path; the hub never joins a room, this only labels its descriptor. */
+  stateDir: string;
+  pollMs?: number;
+  onError?: (error: unknown) => void;
+}
+
+export interface Daemon {
+  hub: Hub;
+  stop(): Promise<void>;
+}
+
+/** Registers as the peer `operator`, listens for agent messages and keeps the room list current. */
+export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
+  const onError = options.onError ?? (() => undefined);
+  let hub!: Hub;
+  const client = new ClaudeClient({
+    session_name: HUB_PEER_NAME,
+    project_path: options.stateDir,
+    enable_storage: false,
+    on_inbound_message: (event) =>
+      hub.onInbound({
+        claimedSender: typeof event.claimed_sender === "string" ? event.claimed_sender : null,
+        peerPid: event.peer_pid,
+        text: String(event.content),
+      }),
+  });
+  // Built before the listener starts, so no inbound frame can arrive without a hub to journal it.
+  hub = new Hub({
+    journalPath: options.journalPath,
+    selfPid: process.pid,
+    scan: () => scanSessions(client.sessions_dir),
+    transport: new ChatterTransport(client),
+  });
+
+  client.register_session_descriptor(HUB_PEER_NAME, "bg");
+  const listener = client.start_bridge_listener();
+  await hub.refresh();
+  const timer = setInterval(() => void hub.refresh().catch(onError), options.pollMs ?? 2000);
+
+  return {
+    hub,
+    async stop() {
+      clearInterval(timer);
+      await client.stop_bridge_listener();
+      await listener;
+      client.cleanup_session_descriptor();
+      client.cleanup_socket();
+      hub.close();
+    },
+  };
+}

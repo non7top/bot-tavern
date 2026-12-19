@@ -112,6 +112,9 @@ export class Router {
     const isPeer = (handle: string) => handle !== sender.handle && room.peers.has(handle);
     let target = mention.target;
     let note: string | null = null;
+    if (fromUser && !mention.explicit && room.defaultResponder && isPeer(room.defaultResponder)) {
+      target = room.defaultResponder;
+    }
     if (target !== ALL_HANDLE && target !== USER_HANDLE && !isPeer(target)) {
       note = `unknown handle @${target}`;
       target = USER_HANDLE;
