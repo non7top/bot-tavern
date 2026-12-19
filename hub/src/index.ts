@@ -2,7 +2,6 @@ export * from "./attach.js";
 export * from "./chatter.js";
 export * from "./daemon.js";
 export * from "./dispatch.js";
-export * from "./framing.js";
 export * from "./hub.js";
 export * from "./paths.js";
 export * from "./prelude.js";

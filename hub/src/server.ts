@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { FrameTooLarge, LineSplitter } from "@bot-tavern/protocol";
 import { dispatch, ERR_INTERNAL, ERR_PARSE, ERR_REQUEST } from "./dispatch.js";
-import { FrameTooLarge, LineSplitter } from "./framing.js";
 import { type Hub, HubError } from "./hub.js";
 
 type Id = number | string | null;
