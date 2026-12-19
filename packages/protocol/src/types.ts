@@ -1,0 +1,63 @@
+export const PROTOCOL_VERSION = 1;
+export const DEFAULT_HUB_PORT = 8765;
+export const HUB_PEER_NAME = "operator";
+export const USER_HANDLE = "user";
+export const ALL_HANDLE = "all";
+
+export type PeerStatus = "idle" | "thinking" | "offline";
+
+/** verified: socket credentials matched a live session. claimed: only the name in the frame matched. unresolved: nothing matched. */
+export type SenderTrust = "verified" | "claimed" | "unresolved";
+
+export interface Sender {
+  handle: string;
+  name: string;
+  sessionId: string | null;
+  trust: SenderTrust;
+}
+
+/** Every received message ends in exactly one state; none is deleted. */
+export type MessageState = "routed" | "held" | "failed" | "quarantined" | "archived";
+
+export interface PeerInfo {
+  handle: string;
+  name: string;
+  sessionId: string;
+  pid: number;
+  cwd: string;
+  status: PeerStatus;
+  muted: boolean;
+  rolePrompt: string;
+}
+
+export interface Room {
+  id: string;
+  title: string;
+  maxAutoTurns: number;
+  remainingTurns: number;
+  paused: boolean;
+  peers: PeerInfo[];
+  updatedAt: number;
+}
+
+export type DeliveryStatus = "pending" | "delivered" | "failed";
+
+export interface Delivery {
+  handle: string;
+  status: DeliveryStatus;
+  attempts: number;
+  error: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  roomId: string;
+  sender: Sender;
+  target: string;
+  content: string;
+  rawText: string;
+  state: MessageState;
+  consensus: boolean;
+  deliveries: Delivery[];
+  createdAt: number;
+}
