@@ -16,8 +16,8 @@ export interface Sender {
   trust: SenderTrust;
 }
 
-/** Every received message ends in exactly one state; none is deleted. */
-export type MessageState = "routed" | "held" | "failed" | "quarantined" | "archived";
+/** Every received message ends in exactly one settled state; none is deleted. "received" is the journaled-but-not-yet-routed state. */
+export type MessageState = "received" | "routed" | "held" | "failed" | "quarantined" | "archived";
 
 export interface PeerInfo {
   handle: string;
