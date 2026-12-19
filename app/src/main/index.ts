@@ -2,10 +2,13 @@ import path from "node:path";
 import { HubClient } from "@bot-tavern/client";
 import { app, BrowserWindow, ipcMain, session } from "electron";
 import { type ConnectionStatus, IPC } from "../shared/ipc.js";
-import { DEFAULT_SETTINGS, parseSettings, toEndpoint } from "../shared/settings.js";
+import { DEFAULT_SETTINGS, parseSettings } from "../shared/settings.js";
+import { connectTo, DirectHost } from "./core/direct.js";
 import { type HubClientLike, HubService } from "./core/hubService.js";
+import { inProcessPaths, launchInProcessHub } from "./core/inProcessHub.js";
 import { type Loaded, loadSettings, saveSettings } from "./core/settingsStore.js";
 
+const direct = new DirectHost(launchInProcessHub);
 let status: ConnectionStatus = { state: "disconnected" };
 let loaded: Loaded = { settings: DEFAULT_SETTINGS, problem: null };
 
@@ -62,15 +65,18 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.call, (_event, method: unknown, params: unknown) => service.call(method, params));
   ipcMain.handle(IPC.getState, () => status);
   ipcMain.handle(IPC.getSettings, () => loaded);
-  ipcMain.handle(IPC.setSettings, (_event, raw: unknown) => {
+  ipcMain.handle(IPC.setSettings, async (_event, raw: unknown) => {
     const settings = parseSettings(raw);
+    await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath);
     saveSettings(settingsFile, settings);
     loaded = { settings, problem: null };
-    service.connect(toEndpoint(settings.endpoint));
     return settings;
   });
 
-  service.connect(toEndpoint(loaded.settings.endpoint));
+  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath).catch((error: Error) => {
+    status = { state: "disconnected", detail: error.message };
+    send(IPC.state, status);
+  });
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -80,5 +86,8 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
-  void service.stop().then(() => app.quit());
+  void service
+    .stop()
+    .then(() => direct.release())
+    .finally(() => app.quit());
 });

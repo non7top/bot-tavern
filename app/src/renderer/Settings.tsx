@@ -23,6 +23,8 @@ export function SettingsDialog({ initial, problem, onSave, onClose }: Props) {
         return { kind, host };
       case "socket":
         return { kind, path: socket };
+      case "direct":
+        return { kind: "direct" };
       default:
         return { kind: "local" };
     }
@@ -36,7 +38,8 @@ export function SettingsDialog({ initial, problem, onSave, onClose }: Props) {
         <label>
           Where the hub runs
           <select value={kind} onChange={(event) => setKind(event.target.value as EndpointSetting["kind"])}>
-            <option value="local">This machine</option>
+            <option value="direct">Inside this app</option>
+            <option value="local">A hub on this machine</option>
             <option value="wsl">WSL (wsl.exe)</option>
             <option value="ssh">Another host over ssh</option>
             <option value="socket">A local socket path</option>
