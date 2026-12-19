@@ -1,0 +1,30 @@
+{
+  "name": "@bot-tavern/hub-core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Journal, room state and message router of the bot-tavern hub. No transport of its own.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@bot-tavern/protocol": "0.0.0"
+  }
+}

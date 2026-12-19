@@ -1,0 +1,196 @@
+import {
+  ALL_HANDLE,
+  type ChatMessage,
+  type PeerInfo,
+  parseMention,
+  type Sender,
+  USER_HANDLE,
+} from "@bot-tavern/protocol";
+import { formatDelivery, stripForgedHeader } from "./format.js";
+import type { Journal } from "./journal.js";
+import type { RoomState } from "./room.js";
+
+export interface Transport {
+  send(peer: PeerInfo, text: string): Promise<void>;
+}
+
+export interface RouterEvents {
+  created?(message: ChatMessage): void;
+  updated?(message: ChatMessage): void;
+  paused?(roomId: string): void;
+}
+
+export interface Inbound {
+  sender: Sender;
+  peerPid: number | null;
+  text: string;
+}
+
+const PAUSED_NOTE = "room paused";
+const MUTED_NOTE = "recipient muted";
+
+export class Router {
+  constructor(
+    private readonly journal: Journal,
+    private readonly transport: Transport,
+    private readonly events: RouterEvents = {},
+    private readonly clock: () => number = Date.now,
+  ) {}
+
+  /** Journals the message first; every outcome after that is a state change on the journal row. */
+  async handle(room: RoomState | null, inbound: Inbound): Promise<ChatMessage> {
+    const content = stripForgedHeader(inbound.text);
+    const fromUser = isUser(inbound.sender);
+    const id = this.journal.append({
+      roomId: room?.id ?? "",
+      sender: inbound.sender,
+      peerPid: inbound.peerPid,
+      target: parseMention(content, fromUser).target,
+      rawText: inbound.text,
+      content,
+      receivedAt: this.clock(),
+    });
+    if (!room || inbound.sender.trust !== "verified") {
+      this.journal.setState(id, "quarantined", "sender not verified");
+      return this.announce(id, "created");
+    }
+    return this.route(id, room);
+  }
+
+  /** The user vouches for a quarantined message: it gets a sender and room, then takes the normal path. */
+  async release(id: string, room: RoomState, sender: Sender): Promise<ChatMessage> {
+    const message = this.mustGet(id);
+    if (message.state !== "quarantined") {
+      return message;
+    }
+    this.journal.assign(id, room.id, { ...sender, trust: "verified" });
+    return this.route(id, room, "updated");
+  }
+
+  archive(id: string): ChatMessage {
+    this.journal.setState(id, "archived", this.journal.note(id));
+    return this.announce(id, "updated");
+  }
+
+  /** Retries pending and failed deliveries, for example after an unmute, a resume or a peer coming back. */
+  async redeliver(id: string, room: RoomState): Promise<ChatMessage> {
+    const message = this.mustGet(id);
+    if (message.state !== "held" && message.state !== "failed") {
+      return message;
+    }
+    const prior = this.journal.note(id);
+    let pausedNow = false;
+    if (prior === PAUSED_NOTE) {
+      if (!room.consumeTurn()) {
+        return message;
+      }
+      pausedNow = room.paused;
+    }
+    const todo = message.deliveries.filter((d) => d.status !== "delivered");
+    await Promise.all(
+      todo.map(async (d) => {
+        const peer = room.peers.get(d.handle);
+        if (peer) {
+          await this.deliver(id, peer, this.textFor(message, peer));
+        }
+      }),
+    );
+    this.settle(id, prior === PAUSED_NOTE ? null : prior);
+    const result = this.announce(id, "updated");
+    if (pausedNow) {
+      this.events.paused?.(room.id);
+    }
+    return result;
+  }
+
+  private async route(id: string, room: RoomState, announceAs: "created" | "updated" = "created"): Promise<ChatMessage> {
+    const message = this.mustGet(id);
+    const sender = message.sender;
+    const fromUser = isUser(sender);
+    const mention = parseMention(message.content, fromUser);
+
+    const isPeer = (handle: string) => handle !== sender.handle && room.peers.has(handle);
+    let target = mention.target;
+    let note: string | null = null;
+    if (target !== ALL_HANDLE && target !== USER_HANDLE && !isPeer(target)) {
+      note = `unknown handle @${target}`;
+      target = USER_HANDLE;
+    }
+    this.journal.setTarget(id, target);
+
+    if (fromUser) {
+      room.noteUserMessage();
+    }
+    const agentToAgent = !fromUser && (target === ALL_HANDLE || isPeer(target));
+    const recipients = [...room.peers.values()].filter((p) => p.handle !== sender.handle);
+
+    if (agentToAgent && room.paused) {
+      for (const peer of recipients) {
+        this.journal.setDelivery(id, peer.handle, "pending");
+      }
+      this.journal.setState(id, "held", PAUSED_NOTE);
+      return this.announce(id, announceAs);
+    }
+
+    let pausedNow = false;
+    if (agentToAgent) {
+      room.consumeTurn();
+      pausedNow = room.paused;
+    }
+    const routed = this.mustGet(id);
+    await Promise.all(recipients.map((peer) => this.deliver(id, peer, this.textFor(routed, peer))));
+    this.settle(id, note);
+    const result = this.announce(id, announceAs);
+    if (pausedNow) {
+      this.events.paused?.(room.id);
+    }
+    return result;
+  }
+
+  private textFor(message: ChatMessage, peer: PeerInfo): string {
+    const expectReply = message.target === ALL_HANDLE || message.target === peer.handle;
+    return formatDelivery(message.sender.handle, message.target, message.content, expectReply);
+  }
+
+  private async deliver(id: string, peer: PeerInfo, text: string): Promise<void> {
+    if (peer.muted) {
+      this.journal.setDelivery(id, peer.handle, "pending");
+      return;
+    }
+    try {
+      await this.transport.send(peer, text);
+      this.journal.setDelivery(id, peer.handle, "delivered", null, this.clock());
+    } catch (error) {
+      this.journal.setDelivery(id, peer.handle, "failed", error instanceof Error ? error.message : String(error), this.clock());
+    }
+  }
+
+  private settle(id: string, note: string | null): void {
+    const deliveries = this.journal.deliveries(id);
+    if (deliveries.some((d) => d.status === "failed")) {
+      this.journal.setState(id, "failed", note);
+    } else if (deliveries.some((d) => d.status === "pending")) {
+      this.journal.setState(id, "held", note ?? MUTED_NOTE);
+    } else {
+      this.journal.setState(id, "routed", note);
+    }
+  }
+
+  private announce(id: string, kind: "created" | "updated"): ChatMessage {
+    const message = this.mustGet(id);
+    this.events[kind]?.(message);
+    return message;
+  }
+
+  private mustGet(id: string): ChatMessage {
+    const message = this.journal.get(id);
+    if (!message) {
+      throw new Error(`journal has no message ${id}`);
+    }
+    return message;
+  }
+}
+
+function isUser(sender: Sender): boolean {
+  return sender.handle === USER_HANDLE && sender.trust === "verified";
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@bot-tavern/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Message types, WebSocket JSON-RPC contracts and the @mention parser shared by the hub and the app.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
