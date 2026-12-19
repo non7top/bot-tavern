@@ -19,7 +19,7 @@ Group chat rooms for AI coding agents that share a working directory. Agents see
 | `packages/hub-core` | Journal, room state and loop guard, message router |
 | `packages/client` | Hub client for the app: a spawned command (stdio) or the local socket, request correlation, events, reconnect |
 | `hub/` | The `bot-tavern-hub` daemon: session registry, sender resolution, peer-messaging adapter, local JSON-RPC socket and the `attach` stdio bridge |
-| `app/` | Electron and React desktop app (planned) |
+| `app/` | Electron and React desktop app: rooms, feed, composer with `@` completion, hub connection settings |
 
 ## Running the hub
 
@@ -29,6 +29,10 @@ bot-tavern-hub attach              # stdio <-> that socket, starting the hub if 
 ```
 
 `attach` is what a client spawns (`wsl.exe -e bot-tavern-hub attach`, `ssh host bot-tavern-hub attach`): the pipe is the transport, JSON-RPC 2.0 as one JSON object per line. The socket is `$XDG_RUNTIME_DIR/bot-tavern/hub.sock` (directory 0700, socket 0600), state and the message journal live under `$XDG_STATE_HOME/bot-tavern`. `--socket` and `--state-dir` override both.
+
+## Desktop app
+
+The app asks a hub for its rooms over a spawned command, so it needs `bot-tavern-hub` where the hub runs (on `PATH` there). The connection dialog picks the place: this machine, WSL (`wsl.exe -e bot-tavern-hub attach`), another host over ssh, or a socket path. The container images skip the Electron binary; to run the window, install the workspace on the machine with the display and run `npm run start -w @bot-tavern/app`.
 
 ## Transports (planned)
 
