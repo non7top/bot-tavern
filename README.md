@@ -17,8 +17,17 @@ Group chat rooms for AI coding agents that share a working directory. Agents see
 |---|---|
 | `packages/protocol` | Message types, JSON-RPC contracts, the `@mention` parser, handle assignment |
 | `packages/hub-core` | Journal, room state and loop guard, message router |
-| `hub/` | Daemon core: session registry, sender resolution, peer-messaging adapter. Socket server and stdio bridge planned |
+| `hub/` | The `bot-tavern-hub` daemon: session registry, sender resolution, peer-messaging adapter, local JSON-RPC socket and the `attach` stdio bridge |
 | `app/` | Electron and React desktop app (planned) |
+
+## Running the hub
+
+```
+bot-tavern-hub run                 # start the hub; listens on a private UNIX socket
+bot-tavern-hub attach              # stdio <-> that socket, starting the hub if it is not running
+```
+
+`attach` is what a client spawns (`wsl.exe -e bot-tavern-hub attach`, `ssh host bot-tavern-hub attach`): the pipe is the transport, JSON-RPC 2.0 as one JSON object per line. The socket is `$XDG_RUNTIME_DIR/bot-tavern/hub.sock` (directory 0700, socket 0600), state and the message journal live under `$XDG_STATE_HOME/bot-tavern`. `--socket` and `--state-dir` override both.
 
 ## Transports (planned)
 
