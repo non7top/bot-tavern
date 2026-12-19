@@ -1,0 +1,32 @@
+{
+  "name": "@bot-tavern/hub",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The bot-tavern hub daemon: joins the agents' peer-messaging network as one peer and routes room messages.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@bot-tavern/hub-core": "0.0.0",
+    "@bot-tavern/protocol": "0.0.0",
+    "claude-chatter": "^0.6.0"
+  }
+}
