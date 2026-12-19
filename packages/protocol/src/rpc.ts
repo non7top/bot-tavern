@@ -10,9 +10,10 @@ export interface CommandMap {
   set_auto_turns: { params: { roomId: string; max: number }; result: { room: Room } };
   resume_room: { params: { roomId: string; turns?: number }; result: { room: Room } };
   mute_peer: { params: { roomId: string; handle: string; muted: boolean }; result: { room: Room } };
+  set_default_responder: { params: { roomId: string; handle: string | null }; result: { room: Room } };
   set_role_prompt: { params: { roomId: string; handle: string; rolePrompt: string }; result: { room: Room } };
   resolve_message: {
-    params: { messageId: string; action: MessageAction; handle?: string };
+    params: { messageId: string; action: MessageAction; roomId?: string; handle?: string };
     result: { message: ChatMessage };
   };
 }

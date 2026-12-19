@@ -36,6 +36,7 @@ export interface Room {
   maxAutoTurns: number;
   remainingTurns: number;
   paused: boolean;
+  defaultResponder: string | null;
   peers: PeerInfo[];
   updatedAt: number;
 }
