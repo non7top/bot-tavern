@@ -127,6 +127,12 @@ describe("rpc", () => {
     expect(transport.sent.at(-1)).toContain("[From: user -> @all] hello there");
   });
 
+  it("accepts the current protocol version on authenticate and refuses another", async () => {
+    const client = await connect();
+    expect((await client.call("authenticate", { token: "", protocol: 1 })).result).toEqual({ hubName: "operator" });
+    expect((await client.call("authenticate", { token: "", protocol: 2 })).error).toMatchObject({ code: -32602 });
+  });
+
   it("maps failures to JSON-RPC errors", async () => {
     const client = await connect();
     expect((await client.call("nope")).error).toMatchObject({ code: -32601 });

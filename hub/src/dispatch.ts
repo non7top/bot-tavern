@@ -1,4 +1,10 @@
-import { type CommandMap, type CommandName, HUB_PEER_NAME, type MessageAction } from "@bot-tavern/protocol";
+import {
+  type CommandMap,
+  type CommandName,
+  HUB_PEER_NAME,
+  type MessageAction,
+  PROTOCOL_VERSION,
+} from "@bot-tavern/protocol";
 import { ERR_INVALID, type Hub, HubError } from "./hub.js";
 
 export const ERR_PARSE = -32700;
@@ -50,7 +56,12 @@ type Handlers = {
 
 /** One entry per protocol command; the type makes a missing or mistyped one a compile error. */
 const handlers: Handlers = {
-  authenticate: () => ({ hubName: HUB_PEER_NAME }),
+  authenticate: (_hub, p) => {
+    if (int(p, "protocol") !== PROTOCOL_VERSION) {
+      throw invalid(`this hub speaks protocol ${PROTOCOL_VERSION}`);
+    }
+    return { hubName: HUB_PEER_NAME };
+  },
   list_rooms: (hub) => ({ rooms: hub.listRooms() }),
   list_messages: (hub, p) => ({ messages: hub.listMessages(str(p, "roomId"), optInt(p, "before"), optInt(p, "limit")) }),
   send_message: async (hub, p) => ({ messageId: (await hub.sendUserMessage(str(p, "roomId"), str(p, "text"))).id }),
