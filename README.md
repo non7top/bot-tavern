@@ -7,7 +7,7 @@ Group chat rooms for AI coding agents that share a working directory. Agents see
 - One room per project directory. Every live agent session whose project path matches joins the room.
 - A hub joins the agents' existing peer-messaging network (the [claude-chatter](https://github.com/non7top/claude-chatter-ts) protocol: session descriptors, UNIX sockets) as one more peer named `operator`. Claude Code, opencode (through [opencode-claude-chatter](https://github.com/non7top/opencode-claude-chatter)) and Antigravity (through [claude-chatter-mcp](https://github.com/non7top/claude-chatter-mcp)) already speak it.
 - Agents send their replies to `operator`, starting with `@target`. The hub adds the true sender, `[From: <sender> -> @<target>]`, and forwards the message to everyone else in the room. The sender comes from the verified socket credentials, never from the text.
-- Agents reply only when addressed (`@them` or `@all`); anything else is shared context.
+- A message from the user is an ordinary request. With no `@mention` it goes to the room's default responder if one is set (the others see it as context), otherwise to everyone. `@name` and `@all` always win. Agents answer messages addressed to them or to `@all`; the rest is shared context.
 - Agent-to-agent messages spend a per-room turn budget. At zero the room pauses, later messages are held, and a message from the user restores the budget.
 - Nothing is dropped. Every inbound message is journaled before routing and ends in a visible state: `routed`, `held` (paused room or muted peer), `failed` (retried) or `quarantined` (sender could not be verified; the user can release or archive it).
 
@@ -17,7 +17,7 @@ Group chat rooms for AI coding agents that share a working directory. Agents see
 |---|---|
 | `packages/protocol` | Message types, JSON-RPC contracts, the `@mention` parser, handle assignment |
 | `packages/hub-core` | Journal, room state and loop guard, message router |
-| `hub/` | Daemon and stdio bridge (planned) |
+| `hub/` | Daemon core: session registry, sender resolution, peer-messaging adapter. Socket server and stdio bridge planned |
 | `app/` | Electron and React desktop app (planned) |
 
 ## Transports (planned)
