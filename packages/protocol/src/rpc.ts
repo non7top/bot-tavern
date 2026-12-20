@@ -20,6 +20,23 @@ export interface CommandMap {
 
 export type CommandName = keyof CommandMap;
 
+/** Every command, for allowlists. The `satisfies` and the check below fail to compile when one is added to CommandMap alone. */
+export const COMMAND_NAMES = [
+  "authenticate",
+  "list_rooms",
+  "list_messages",
+  "send_message",
+  "set_auto_turns",
+  "resume_room",
+  "mute_peer",
+  "set_default_responder",
+  "set_role_prompt",
+  "resolve_message",
+] as const satisfies readonly CommandName[];
+
+const _allCommandsListed: Exclude<CommandName, (typeof COMMAND_NAMES)[number]> extends never ? true : never = true;
+void _allCommandsListed;
+
 export interface RpcRequest<K extends CommandName = CommandName> {
   jsonrpc: "2.0";
   id: number;
@@ -45,6 +62,17 @@ export interface EventMap {
 }
 
 export type EventName = keyof EventMap;
+
+export const EVENT_NAMES = [
+  "rooms_snapshot",
+  "message_created",
+  "message_updated",
+  "peer_status_changed",
+  "room_paused",
+] as const satisfies readonly EventName[];
+
+const _allEventsListed: Exclude<EventName, (typeof EVENT_NAMES)[number]> extends never ? true : never = true;
+void _allEventsListed;
 
 export interface RpcNotification<K extends EventName = EventName> {
   jsonrpc: "2.0";

@@ -20,7 +20,7 @@ Group chat rooms for AI coding agents (Claude Code, opencode, Antigravity) that 
 | Journal, room state and loop guard, message router (no transport) | `packages/hub-core` |
 | Hub client: stdio or local-socket endpoint, requests, events, reconnect | `packages/client` |
 | Session registry, sender resolution, peer-messaging adapter, daemon, local JSON-RPC socket, `attach` stdio bridge, `bot-tavern-hub` command | `hub/` |
-| Desktop app (planned) | `app/` |
+| Desktop app: main-process core (settings, hub service) has no Electron imports and is unit-tested; renderer state is a pure reducer | `app/` |
 | Development plan | `project.md` |
 
 `dist/` is generated and git-ignored.

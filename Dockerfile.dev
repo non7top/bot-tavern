@@ -10,6 +10,7 @@ RUN mkdir -p /cache/home /cache/npm /app/node_modules \
     && chown -R ${UID}:${GID} /cache /app/node_modules
 
 ENV HOME=/cache/home \
-    npm_config_cache=/cache/npm
+    npm_config_cache=/cache/npm \
+    ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 WORKDIR /app

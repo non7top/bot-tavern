@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS, parseSettings, SettingsError, toEndpoint } from "./settings.js";
+
+describe("parseSettings", () => {
+  it("accepts each endpoint kind", () => {
+    expect(parseSettings({ endpoint: { kind: "local" } })).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ endpoint: { kind: "wsl" } }).endpoint).toEqual({ kind: "wsl" });
+    expect(parseSettings({ endpoint: { kind: "wsl", distro: "Ubuntu-24.04" } }).endpoint).toEqual({ kind: "wsl", distro: "Ubuntu-24.04" });
+    expect(parseSettings({ endpoint: { kind: "ssh", host: "user@build-host" } }).endpoint).toEqual({ kind: "ssh", host: "user@build-host" });
+    expect(parseSettings({ endpoint: { kind: "socket", path: "/run/user/1000/bot-tavern/hub.sock" } }).endpoint.kind).toBe("socket");
+  });
+
+  it("drops unknown fields instead of passing them on", () => {
+    const parsed = parseSettings({ endpoint: { kind: "local", command: "rm" }, extra: 1 });
+    expect(parsed).toEqual({ endpoint: { kind: "local" } });
+  });
+
+  it("refuses a host or distro that could be read as an option", () => {
+    expect(() => parseSettings({ endpoint: { kind: "ssh", host: "-oProxyCommand=x" } })).toThrow(SettingsError);
+    expect(() => parseSettings({ endpoint: { kind: "wsl", distro: "-u" } })).toThrow(SettingsError);
+    expect(() => parseSettings({ endpoint: { kind: "ssh", host: "a b" } })).toThrow(SettingsError);
+    expect(() => parseSettings({ endpoint: { kind: "ssh" } })).toThrow(SettingsError);
+  });
+
+  it("refuses a relative socket path, an unknown kind and a missing endpoint", () => {
+    expect(() => parseSettings({ endpoint: { kind: "socket", path: "hub.sock" } })).toThrow("absolute");
+    expect(() => parseSettings({ endpoint: { kind: "tcp" } })).toThrow("unknown endpoint kind");
+    expect(() => parseSettings({})).toThrow("endpoint is missing");
+    expect(() => parseSettings(null)).toThrow(SettingsError);
+  });
+});
+
+describe("toEndpoint", () => {
+  it("spawns attach where the hub runs", () => {
+    expect(toEndpoint({ kind: "local" })).toEqual({ kind: "spawn", command: "bot-tavern-hub", args: ["attach"] });
+    expect(toEndpoint({ kind: "wsl", distro: "Debian" })).toEqual({
+      kind: "spawn",
+      command: "wsl.exe",
+      args: ["-d", "Debian", "-e", "bot-tavern-hub", "attach"],
+    });
+    expect(toEndpoint({ kind: "wsl" })).toMatchObject({ args: ["-e", "bot-tavern-hub", "attach"] });
+  });
+
+  it("runs ssh without a terminal or a password prompt", () => {
+    expect(toEndpoint({ kind: "ssh", host: "build-host" })).toEqual({
+      kind: "spawn",
+      command: "ssh",
+      args: ["-T", "-o", "BatchMode=yes", "build-host", "bot-tavern-hub", "attach"],
+    });
+  });
+
+  it("connects straight to a socket path", () => {
+    expect(toEndpoint({ kind: "socket", path: "/tmp/hub.sock" })).toEqual({ kind: "socket", path: "/tmp/hub.sock" });
+  });
+});

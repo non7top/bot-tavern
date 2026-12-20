@@ -1,0 +1,101 @@
+import type { ChatMessage, Room } from "@bot-tavern/protocol";
+import { describe, expect, it } from "vitest";
+import { initialState, reduce, UNASSIGNED } from "./state.js";
+
+const room = (id: string, over: Partial<Room> = {}): Room => ({
+  id,
+  title: id,
+  maxAutoTurns: 6,
+  remainingTurns: 6,
+  paused: false,
+  defaultResponder: null,
+  peers: [],
+  updatedAt: 0,
+  ...over,
+});
+
+const message = (id: string, roomId: string, createdAt: number, over: Partial<ChatMessage> = {}): ChatMessage => ({
+  id,
+  roomId,
+  sender: { handle: "alpha", name: "alpha", sessionId: "s1", trust: "verified" },
+  target: "all",
+  content: id,
+  rawText: id,
+  state: "routed",
+  consensus: false,
+  deliveries: [],
+  createdAt,
+  ...over,
+});
+
+const snapshot = (...rooms: Room[]) => ({ type: "event", name: "rooms_snapshot", params: { rooms } }) as const;
+
+describe("rooms", () => {
+  it("takes the room list from a snapshot and selects the first room", () => {
+    const state = reduce(initialState, snapshot(room("/a"), room("/b")));
+    expect(state.rooms.map((r) => r.id)).toEqual(["/a", "/b"]);
+    expect(state.selected).toBe("/a");
+  });
+
+  it("keeps the selection while it still exists, falls back when it is gone", () => {
+    let state = reduce(initialState, snapshot(room("/a"), room("/b")));
+    state = reduce(state, { type: "select", roomId: "/b" });
+    expect(reduce(state, snapshot(room("/a"), room("/b"))).selected).toBe("/b");
+    expect(reduce(state, snapshot(room("/a"))).selected).toBe("/a");
+  });
+
+  it("keeps the unassigned view selected across snapshots", () => {
+    let state = reduce(initialState, snapshot(room("/a")));
+    state = reduce(state, { type: "select", roomId: UNASSIGNED });
+    expect(reduce(state, snapshot(room("/a"))).selected).toBe(UNASSIGNED);
+  });
+
+  it("marks a room paused and updates a peer's status", () => {
+    const peer = { handle: "alpha", name: "alpha", sessionId: "s", pid: 1, cwd: "/a", status: "idle", muted: false, rolePrompt: "" } as const;
+    let state = reduce(initialState, snapshot(room("/a", { peers: [peer] })));
+    state = reduce(state, { type: "event", name: "peer_status_changed", params: { roomId: "/a", handle: "alpha", status: "thinking" } });
+    expect(state.rooms[0]?.peers[0]?.status).toBe("thinking");
+    state = reduce(state, { type: "event", name: "room_paused", params: { roomId: "/a" } });
+    expect(state.rooms[0]).toMatchObject({ paused: true, remainingTurns: 0 });
+  });
+});
+
+describe("messages", () => {
+  it("files messages by room, ordered by time, and replaces an updated one", () => {
+    let state = reduce(initialState, { type: "event", name: "message_created", params: { message: message("m2", "/a", 20) } });
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("m1", "/a", 10) } });
+    state = reduce(state, { type: "event", name: "message_updated", params: { message: message("m2", "/a", 20, { state: "failed" }) } });
+    expect(state.messages["/a"]?.map((m) => [m.id, m.state])).toEqual([
+      ["m1", "routed"],
+      ["m2", "failed"],
+    ]);
+  });
+
+  it("puts a message without a room under unassigned and moves it when released", () => {
+    let state = reduce(initialState, {
+      type: "event",
+      name: "message_created",
+      params: { message: message("m1", "", 10, { state: "quarantined" }) },
+    });
+    expect(state.messages[UNASSIGNED]).toHaveLength(1);
+    state = reduce(state, { type: "event", name: "message_updated", params: { message: message("m1", "/a", 10) } });
+    expect(state.messages[UNASSIGNED]).toEqual([]);
+    expect(state.messages["/a"]).toHaveLength(1);
+  });
+
+  it("merges loaded history without duplicating live messages", () => {
+    let state = reduce(initialState, { type: "event", name: "message_created", params: { message: message("m2", "/a", 20) } });
+    state = reduce(state, { type: "history", roomId: "/a", messages: [message("m1", "/a", 10), message("m2", "/a", 20)] });
+    expect(state.messages["/a"]?.map((m) => m.id)).toEqual(["m1", "m2"]);
+  });
+});
+
+describe("status", () => {
+  it("tracks the connection and the last error", () => {
+    let state = reduce(initialState, { type: "connection", status: { state: "connected" } });
+    expect(state.connection.state).toBe("connected");
+    state = reduce(state, { type: "error", message: "boom" });
+    expect(state.error).toBe("boom");
+    expect(reduce(state, { type: "error", message: null }).error).toBeNull();
+  });
+});
