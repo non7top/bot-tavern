@@ -56,7 +56,7 @@ export class Registry {
 
   sync(scanned: readonly ScannedSession[]): RegistryChange[] {
     const live = scanned.filter((s) => s.pid !== this.options.selfPid);
-    // Bridge sessions started from one directory share a sessionId, so it only identifies a peer when unique.
+    // Clients running without message storage share one per-directory sessionId, so it identifies a peer only when unique.
     const uses = new Map<string, number>();
     for (const s of live) {
       uses.set(s.sessionId, (uses.get(s.sessionId) ?? 0) + 1);

@@ -13,13 +13,16 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "bot-tavern-hub": "dist/cli.js"
+  },
   "files": [
     "dist"
   ],
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "npm run build && vitest run"
   },
   "engines": {
     "node": ">=22.13"
