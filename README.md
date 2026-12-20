@@ -32,7 +32,7 @@ bot-tavern-hub attach              # stdio <-> that socket, starting the hub if 
 
 ## Desktop app
 
-The app asks a hub for its rooms over a spawned command, so it needs `bot-tavern-hub` where the hub runs (on `PATH` there). The connection dialog picks the place: this machine, WSL (`wsl.exe -e bot-tavern-hub attach`), another host over ssh, or a socket path. The container images skip the Electron binary; to run the window, install the workspace on the machine with the display and run `npm run start -w @bot-tavern/app`.
+The connection dialog picks where the hub runs. "Inside this app" runs the hub in the app's own process and needs nothing installed; it shares state and the socket with the `bot-tavern-hub` daemon, so it refuses to start while that daemon is running. The other choices connect to a hub elsewhere and need `bot-tavern-hub` on `PATH` there: this machine, WSL (`wsl.exe -e bot-tavern-hub attach`), another host over ssh, or a socket path. The container images skip the Electron binary; to run the window, install the workspace on the machine with the display and run `npm run start -w @bot-tavern/app`.
 
 ## Transports (planned)
 

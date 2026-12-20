@@ -1,6 +1,7 @@
 import type { Endpoint } from "@bot-tavern/client";
 
 export type EndpointSetting =
+  | { kind: "direct" }
   | { kind: "local" }
   | { kind: "wsl"; distro?: string }
   | { kind: "ssh"; host: string }
@@ -33,6 +34,8 @@ export function parseSettings(raw: unknown): Settings {
     throw new SettingsError("settings.endpoint is missing");
   }
   switch (endpoint.kind) {
+    case "direct":
+      return { endpoint: { kind: "direct" } };
     case "local":
       return { endpoint: { kind: "local" } };
     case "wsl":
@@ -51,9 +54,11 @@ export function parseSettings(raw: unknown): Settings {
   }
 }
 
-/** The hub runs where the endpoint says; `attach` starts it there when it is not running. */
-export function toEndpoint(setting: EndpointSetting): Endpoint {
+/** The hub runs where the endpoint says; `attach` starts it there when it is not running. `directSocket` is where the app's own hub listens. */
+export function toEndpoint(setting: EndpointSetting, directSocket: string): Endpoint {
   switch (setting.kind) {
+    case "direct":
+      return { kind: "socket", path: directSocket };
     case "local":
       return { kind: "spawn", command: "bot-tavern-hub", args: ["attach"] };
     case "wsl":

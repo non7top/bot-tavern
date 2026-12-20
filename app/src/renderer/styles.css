@@ -297,15 +297,15 @@ main {
   border-radius: 4px;
 }
 
-.completions li.active button {
-  background: var(--bg);
-  border-color: var(--accent);
-}
-
 .completions button {
   width: 100%;
   border-color: transparent;
   text-align: left;
+}
+
+.completions li.active button {
+  background: var(--bg);
+  border-color: var(--accent);
 }
 
 .error {
