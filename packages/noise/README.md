@@ -1,10 +1,10 @@
 # @bot-tavern/noise
 
-The Noise NK handshake, `Noise_NK_25519_ChaChaPoly_SHA256`, on `node:crypto` only: no dependencies, no native modules. Node 22.13 or newer.
+The Noise NK handshake, `Noise_NK_25519_ChaChaPoly_BLAKE2s`, on `node:crypto` only: no dependencies, no native modules. Node 22.13 or newer.
 
 NK fits a client that has no identity of its own and talks to a server whose public key it already knows: the client is anonymous, the server is authenticated by the key the client pinned, and every session gets fresh keys (forward secrecy).
 
-It also holds the key id: 60 bits of the SHA-256 of the server's public key as `XXXX-XXXX-XXXX`, short enough to read aloud and type, so a user can pin a server by typing the id the server printed.
+It also holds the key id: 60 bits of the BLAKE2s hash of the server's public key as `XXXX-XXXX-XXXX`, short enough to read aloud and type, so a user can pin a server by typing the id the server printed.
 
 ## Use
 

@@ -1,13 +1,13 @@
 import crypto from "node:crypto";
-import { sha256 } from "./primitives.js";
+import { blake2s } from "./primitives.js";
 
 // Crockford base32: no I, L, O or U, so a typed id cannot be misread.
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const ID_CHARS = 12;
 
-/** 60 bits of the SHA-256 of the hub's public key, as `XXXX-XXXX-XXXX`. It is public: knowing it grants nothing. */
+/** 60 bits of the BLAKE2s hash of the hub's public key, as `XXXX-XXXX-XXXX`. It is public: knowing it grants nothing. */
 export function keyId(publicKey: Buffer): string {
-  const bits = sha256(publicKey).readBigUInt64BE(0) >> 4n;
+  const bits = blake2s(publicKey).readBigUInt64BE(0) >> 4n;
   let id = "";
   for (let i = 0; i < ID_CHARS; i++) {
     id += ALPHABET[Number((bits >> BigInt(55 - 5 * i)) & 31n)];

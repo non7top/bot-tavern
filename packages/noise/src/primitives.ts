@@ -47,8 +47,9 @@ export function dh(privateKey: Buffer, publicKey: Buffer): Buffer {
   return secret;
 }
 
-export function sha256(...parts: Buffer[]): Buffer {
-  const hash = crypto.createHash("sha256");
+/** The Noise HASH: 32-byte BLAKE2s. */
+export function blake2s(...parts: Buffer[]): Buffer {
+  const hash = crypto.createHash("blake2s256");
   for (const part of parts) {
     hash.update(part);
   }
@@ -56,7 +57,7 @@ export function sha256(...parts: Buffer[]): Buffer {
 }
 
 function hmac(key: Buffer, ...parts: Buffer[]): Buffer {
-  const mac = crypto.createHmac("sha256", key);
+  const mac = crypto.createHmac("blake2s256", key);
   for (const part of parts) {
     mac.update(part);
   }
@@ -135,12 +136,12 @@ export class SymmetricState {
 
   constructor(protocolName: string) {
     const name = Buffer.from(protocolName, "ascii");
-    this.h = name.length <= 32 ? Buffer.concat([name, Buffer.alloc(32 - name.length)]) : sha256(name);
+    this.h = name.length <= 32 ? Buffer.concat([name, Buffer.alloc(32 - name.length)]) : blake2s(name);
     this.ck = this.h;
   }
 
   mixHash(data: Buffer): void {
-    this.h = sha256(this.h, data);
+    this.h = blake2s(this.h, data);
   }
 
   mixKey(input: Buffer): void {

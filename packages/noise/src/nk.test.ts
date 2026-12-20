@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { generateKeyPair, keyPairFromPrivate, NkInitiator, NkResponder, NoiseError } from "./index.js";
 
-// Test vector for Noise_NK_25519_ChaChaPoly_SHA256 from the public cacophony suite (fixed ephemeral keys).
+// Test vector for Noise_NK_25519_ChaChaPoly_BLAKE2s from the public cacophony suite (fixed ephemeral keys).
 const vector = JSON.parse(fs.readFileSync(new URL("../test/vector.json", import.meta.url), "utf-8")) as {
   init_prologue: string;
   init_ephemeral: string;

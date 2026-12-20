@@ -9,7 +9,7 @@ import {
   SymmetricState,
 } from "./primitives.js";
 
-export const PROTOCOL_NAME = "Noise_NK_25519_ChaChaPoly_SHA256";
+export const PROTOCOL_NAME = "Noise_NK_25519_ChaChaPoly_BLAKE2s";
 
 const EMPTY = Buffer.alloc(0);
 

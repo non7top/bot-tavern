@@ -13,25 +13,25 @@ describe("keyId", () => {
     expect(keyId(a)).not.toBe(keyId(b));
   });
 
-  it("is the first 60 bits of the SHA-256 of a known key", () => {
-    // sha256 of 32 zero bytes starts 66687aadf862bd7; expected value computed with a separate Python implementation.
-    expect(keyId(Buffer.alloc(32))).toBe("CSM7-NBFR-CAYQ");
+  it("is the first 60 bits of the BLAKE2s hash of a known key", () => {
+    // blake2s of 32 zero bytes starts 320b5ea99e653bc; expected value computed with a separate Python implementation.
+    expect(keyId(Buffer.alloc(32))).toBe("685N-XACY-CMXW");
   });
 });
 
 describe("normalizeKeyId", () => {
   it("accepts any case, spaces, missing dashes and the look-alike letters", () => {
-    expect(normalizeKeyId("csm7 nbfr cayq")).toBe("CSM7-NBFR-CAYQ");
-    expect(normalizeKeyId("CSM7NBFRCAYQ")).toBe("CSM7-NBFR-CAYQ");
+    expect(normalizeKeyId("685n xacy cmxw")).toBe("685N-XACY-CMXW");
+    expect(normalizeKeyId("685NXACYCMXW")).toBe("685N-XACY-CMXW");
     expect(normalizeKeyId("o1o1-0000-0000")).toBe("0101-0000-0000");
     expect(normalizeKeyId("L111-0000-0000")).toBe("1111-0000-0000");
   });
 
   it("rejects the wrong length and characters outside the alphabet", () => {
-    expect(normalizeKeyId("CSM7-NBFR")).toBeNull();
-    expect(normalizeKeyId("CSM7-NBFR-CAYQX")).toBeNull();
-    expect(normalizeKeyId("CSM7-NBFR-CAY!")).toBeNull();
-    expect(normalizeKeyId("CSM7-NBFR-CAYU")).toBeNull();
+    expect(normalizeKeyId("685N-XACY")).toBeNull();
+    expect(normalizeKeyId("685N-XACY-CMXWX")).toBeNull();
+    expect(normalizeKeyId("685N-XACY-CMX!")).toBeNull();
+    expect(normalizeKeyId("685N-XACY-CMXU")).toBeNull();
     expect(normalizeKeyId("")).toBeNull();
   });
 });
