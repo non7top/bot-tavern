@@ -4,6 +4,19 @@
   "private": true,
   "description": "The Noise NK handshake (X25519, ChaChaPoly, SHA-256) on node:crypto, and the key id a user types to pin a hub.",
   "license": "MIT",
+  "keywords": [
+    "noise",
+    "noise-protocol",
+    "nk",
+    "handshake",
+    "x25519",
+    "chacha20-poly1305"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/non7top/bot-tavern.git",
+    "directory": "packages/noise"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
