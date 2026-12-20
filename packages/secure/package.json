@@ -1,0 +1,31 @@
+{
+  "name": "@bot-tavern/secure",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The encrypted network transport: a Noise NK channel over TCP that carries the hub's JSON-RPC lines.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && vitest run"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@bot-tavern/protocol": "0.0.0",
+    "noise-nk": "^0.2.0"
+  }
+}
