@@ -17,6 +17,7 @@ Group chat rooms for AI coding agents that share a working directory. Agents see
 |---|---|
 | `packages/protocol` | Message types, JSON-RPC contracts, the `@mention` parser, handle assignment |
 | `packages/hub-core` | Journal, room state and loop guard, message router |
+| `packages/client` | Hub client for the app: a spawned command (stdio) or the local socket, request correlation, events, reconnect |
 | `hub/` | The `bot-tavern-hub` daemon: session registry, sender resolution, peer-messaging adapter, local JSON-RPC socket and the `attach` stdio bridge |
 | `app/` | Electron and React desktop app (planned) |
 

@@ -18,6 +18,7 @@ Group chat rooms for AI coding agents (Claude Code, opencode, Antigravity) that 
 |---|---|
 | Message types, JSON-RPC contracts, `@mention` parser, handle assignment | `packages/protocol` |
 | Journal, room state and loop guard, message router (no transport) | `packages/hub-core` |
+| Hub client: stdio or local-socket endpoint, requests, events, reconnect | `packages/client` |
 | Session registry, sender resolution, peer-messaging adapter, daemon, local JSON-RPC socket, `attach` stdio bridge, `bot-tavern-hub` command | `hub/` |
 | Desktop app (planned) | `app/` |
 | Development plan | `project.md` |
