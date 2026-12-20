@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.2.0](https://github.com/non7top/bot-tavern/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+
+### Features
+
+* **app:** add the desktop app with room list, feed, composer and hub connection settings ([cbcb79d](https://github.com/non7top/bot-tavern/commit/cbcb79d8cbde0c19f13b74705e74afcd7311c6ab))
+* **app:** add the desktop app with room list, feed, composer and hub connection settings ([c1d9b82](https://github.com/non7top/bot-tavern/commit/c1d9b82996a6f250b1e26a5b7220eee831bd1d47))
+* **app:** run the hub inside the app as a direct connection mode ([d018317](https://github.com/non7top/bot-tavern/commit/d018317b8d662d14801a1a92f945b7b91e795868))
+* **app:** run the hub inside the app as a direct connection mode ([1d8687b](https://github.com/non7top/bot-tavern/commit/1d8687bc1d07f1b4eeab8f7491b67bdc02e12839))
+* **client:** add the hub client with stdio and socket endpoints and reconnect ([82630b0](https://github.com/non7top/bot-tavern/commit/82630b08b2203d82793b35e2cd450e0f02d958ac))
+* **client:** add the hub client with stdio and socket endpoints and reconnect ([6569dab](https://github.com/non7top/bot-tavern/commit/6569dab842103a99285e5ba78e0af334c08e9430))
+* **hub:** add the bot-tavern-hub command with run and attach ([48a4fb3](https://github.com/non7top/bot-tavern/commit/48a4fb31874dd6400bf3537e2b88bc989302af2c))
+* **hub:** add the daemon core and a default responder for untagged user messages ([1568bc2](https://github.com/non7top/bot-tavern/commit/1568bc200adeeb406a747ff1822d44e5be84d67a))
+* **hub:** add the local JSON-RPC socket, the attach bridge and the bot-tavern-hub command ([75c69d0](https://github.com/non7top/bot-tavern/commit/75c69d022c7e37786defc9004c1f051c46a18cf9))
+* **hub:** add the session registry, sender resolution and peer-messaging daemon core ([3b6df84](https://github.com/non7top/bot-tavern/commit/3b6df840de8eb572491cae24952229b2d9902946))
+* **hub:** refuse a client that speaks another protocol version ([557bac9](https://github.com/non7top/bot-tavern/commit/557bac9fd408503bdc27740c847dd5b790b4fa0a))
+* **hub:** serve JSON-RPC on a private local socket ([f3c579b](https://github.com/non7top/bot-tavern/commit/f3c579b8917d6ceaf84eb5066e0aee30945aa164))
+* **protocol:** add the default responder and a room argument for resolving messages ([ba41a8a](https://github.com/non7top/bot-tavern/commit/ba41a8a04d88fa60c8a63172d1edffbfc09b1f60))
+* **protocol:** list the commands and events at runtime ([53b830e](https://github.com/non7top/bot-tavern/commit/53b830eb75fa15bc143a3305df3b5954d5457e1e))
+* **router:** route untagged user messages to a default responder ([a4e9aa0](https://github.com/non7top/bot-tavern/commit/a4e9aa0a019a414786344957d242d98aab267612))
+
+
+### Bug Fixes
+
+* **app:** order the completion list styles so the active item wins by order too ([392d05d](https://github.com/non7top/bot-tavern/commit/392d05d2cb0ffc9ccbb9b212d2bca16c6273ab6c))
+
 ## 0.1.0 (2026-12-19)
 
 
