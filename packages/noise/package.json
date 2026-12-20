@@ -1,0 +1,27 @@
+{
+  "name": "@bot-tavern/noise",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Noise NK handshake (X25519, ChaChaPoly, SHA-256) on node:crypto, and the key id a user types to pin a hub.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
