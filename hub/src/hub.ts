@@ -4,7 +4,9 @@ import {
   type EventMap,
   type EventName,
   HUB_PEER_NAME,
+  DEFAULT_HUB_SETTINGS,
   type HubSettings,
+  MAX_RULES_LENGTH,
   type MessageAction,
   type PeerInfo,
   type Room,
@@ -14,8 +16,6 @@ import {
 } from "@bot-tavern/protocol";
 import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub-core";
 import { DEFAULT_RULES, PreludeTransport } from "./prelude.js";
-import { MAX_RULES_LENGTH } from "./rules.js";
-import { DEFAULT_HUB_SETTINGS } from "./settings.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import { type InboundFacts, procParent, resolveSender } from "./sender.js";
 import { HUB_VERSION } from "./version.js";
@@ -46,12 +46,6 @@ export interface HubOptions {
   /** The default role per agent label, and where to keep a change. */
   agentRoles?: AgentRoles;
   saveAgentRoles?: (roles: AgentRoles) => void;
-  /** The user's own room rules, when there are any, and where to keep a change (null puts the built-in rules back). */
-  rules?: string | null;
-  saveRules?: (rules: string | null) => void;
-  /** Hub-wide delivery options and where to keep a change; every option is off when omitted. */
-  settings?: HubSettings;
-  saveSettings?: (settings: HubSettings) => void;
   /** A verified sender missing from the registry is usually a session that registered a moment ago. */
   resolveRetry?: { attempts: number; delayMs: number };
 }
@@ -70,13 +64,12 @@ export class Hub {
   private readonly router: Router;
   private readonly transport: PreludeTransport;
   private readonly listeners = new Set<(event: HubEvent) => void>();
-  private customRules: string | null;
-  private settings: HubSettings;
+  /** Set by the client on connect and never saved here: the hub forwards, the user's own config decides. */
+  private customRules: string | null = null;
+  private settings: HubSettings = { ...DEFAULT_HUB_SETTINGS };
 
   constructor(private readonly options: HubOptions) {
     this.version = options.version ?? HUB_VERSION;
-    this.customRules = options.rules ?? null;
-    this.settings = { ...DEFAULT_HUB_SETTINGS, ...options.settings };
     this.journal = new Journal(options.journalPath);
     this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns, agentRoles: options.agentRoles });
     this.transport = new PreludeTransport(
@@ -223,14 +216,14 @@ export class Hub {
     return { ...this.settings };
   }
 
-  /** Only the options given change. Saved first, so a failed write leaves them as they were. */
+  /** Only the options given change. */
   setSettings(change: Partial<HubSettings>): HubSettings {
     if (change.batchUnaddressed !== undefined && typeof change.batchUnaddressed !== "boolean") {
       throw new HubError(ERR_INVALID, "batchUnaddressed must be true or false");
     }
-    const next = { ...this.settings, ...(change.batchUnaddressed === undefined ? {} : { batchUnaddressed: change.batchUnaddressed }) };
-    this.options.saveSettings?.(next);
-    this.settings = next;
+    if (change.batchUnaddressed !== undefined) {
+      this.settings = { ...this.settings, batchUnaddressed: change.batchUnaddressed };
+    }
     return this.getSettings();
   }
 
@@ -254,9 +247,8 @@ export class Hub {
     return this.changeRules(null);
   }
 
-  /** Saved first, so a failed write leaves the rules as they were. Every session hears the new rules with its next delivery. */
+  /** Every session hears the new rules with its next delivery. */
   private changeRules(rules: string | null): RulesInfo {
-    this.options.saveRules?.(rules);
     this.customRules = rules;
     this.transport.forgetAll();
     return this.getRules();

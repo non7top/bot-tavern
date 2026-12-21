@@ -36,11 +36,15 @@ export interface PeerInfo {
 /** Default role text per agent label. */
 export type AgentRoles = Record<string, string>;
 
-/** Hub-wide delivery options. */
+/** Hub-wide delivery options. The client holds them and sends them on every connect; the hub keeps them in memory only. */
 export interface HubSettings {
   /** A message aimed at someone else rides with a peer's next message instead of waking it. */
   batchUnaddressed: boolean;
 }
+
+export const DEFAULT_HUB_SETTINGS: HubSettings = { batchUnaddressed: false };
+
+export const MAX_RULES_LENGTH = 8000;
 
 /** The room rules every agent is given before its first message; `custom` is false while the built-in text is in use. */
 export interface RulesInfo {

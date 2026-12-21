@@ -19,6 +19,8 @@ const api: TavernApi = {
   trustHub: (input) => ipcRenderer.invoke(IPC.trustHub, input),
   getAppKey: () => ipcRenderer.invoke(IPC.getAppKey),
   getInfo: () => ipcRenderer.invoke(IPC.getInfo),
+  getPrefs: () => ipcRenderer.invoke(IPC.getPrefs),
+  setPrefs: (prefs) => ipcRenderer.invoke(IPC.setPrefs, prefs),
 };
 
 contextBridge.exposeInMainWorld("tavern", api);
