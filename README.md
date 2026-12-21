@@ -17,8 +17,9 @@ Group chat rooms for AI coding agents that share a working directory. Agents see
 |---|---|
 | `packages/protocol` | Message types, JSON-RPC contracts, the `@mention` parser, handle assignment |
 | `packages/hub-core` | Journal, room state and loop guard, message router |
-| `packages/client` | Hub client for the app: a spawned command (stdio) or the local socket, request correlation, events, reconnect |
-| `hub/` | The `bot-tavern-hub` daemon: session registry, sender resolution, peer-messaging adapter, local JSON-RPC socket and the `attach` stdio bridge |
+| `packages/secure` | Encrypted network transport: Noise NK channel over TCP, hub key id pairing, client pairing codes and tokens |
+| `packages/client` | Hub client for the app: a spawned command (stdio), the local socket or the encrypted network port, request correlation, events, reconnect |
+| `hub/` | The `bot-tavern-hub` daemon: session registry, sender resolution, peer-messaging adapter, local JSON-RPC socket, the `attach` stdio bridge and the optional encrypted listener |
 | `app/` | Electron and React desktop app: rooms, feed, composer with `@` completion, hub connection settings |
 
 ## Running the hub
@@ -34,9 +35,21 @@ bot-tavern-hub attach              # stdio <-> that socket, starting the hub if 
 
 The connection dialog picks where the hub runs. "Inside this app" runs the hub in the app's own process and needs nothing installed; it shares state and the socket with the `bot-tavern-hub` daemon, so it refuses to start while that daemon is running. The other choices connect to a hub elsewhere and need `bot-tavern-hub` on `PATH` there: this machine, WSL (`wsl.exe -e bot-tavern-hub attach`), another host over ssh, or a socket path. The container images skip the Electron binary; to run the window, install the workspace on the machine with the display and run `npm run start -w @bot-tavern/app`.
 
-## Transports (planned)
+## Transports
 
-The app reaches a hub over stdio (a spawned command such as `wsl.exe -e ...` or `ssh host ...`) or, for a hub on another host without ssh, an encrypted listener where only the server holds a key and the client pins it. There is no plaintext network transport. See `project.md`.
+A client reaches a hub over stdio (a spawned command such as `wsl.exe -e ...` or `ssh host ...`) or, for a hub on another host without ssh, an encrypted TCP port. There is no plaintext network transport. The network port uses a Noise NK handshake: only the hub holds a key, and the client pins it.
+
+```
+bot-tavern-hub run --listen 192.0.2.10:7777   # also listen on that address, encrypted; there is no default address
+bot-tavern-hub id                             # the hub key id, for example XXXX-XXXX-XXXX
+bot-tavern-hub pair laptop                    # a one-time code for a new client called laptop
+bot-tavern-hub clients                        # who is paired
+bot-tavern-hub revoke laptop                  # unpair and disconnect
+```
+
+Pairing has two steps. The client is given the hub's address and the key id, which the user types in; it fetches the hub's public key and keeps it only if the key hashes to that id, so a man in the middle is refused before anything secret is sent. It then sends the code from `pair` inside the encrypted channel and receives a token, which it presents on every later connection. A code works once, expires after 5 minutes and dies after 3 wrong tries. `pair`, `clients` and `revoke` run over the hub's local socket and are not offered on the network port. The hub keeps its key in `hub.key` and the paired clients (token hashes only) in `clients.json`, both mode 0600 under the state directory. A hub started by `attach` listens on the local socket only.
+
+The client library has the `noise` endpoint and `pairWithHub`; the desktop app's connection dialog does not offer it yet.
 
 ## Development
 
