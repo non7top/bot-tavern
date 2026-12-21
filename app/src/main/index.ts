@@ -93,7 +93,14 @@ function createWindow(): void {
       sandbox: true,
     },
   });
-  win.on("page-title-updated", (event) => event.preventDefault());
+  let customTitle = false;
+  win.on("page-title-updated", (event, title) => {
+    if (!customTitle && title === "bot-tavern") {
+      event.preventDefault();
+      return;
+    }
+    customTitle = true;
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event) => event.preventDefault());
   if (process.env.ELECTRON_RENDERER_URL) {

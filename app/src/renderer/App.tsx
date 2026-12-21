@@ -2,12 +2,12 @@ import type { Room } from "@bot-tavern/protocol";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
-import { aboutLines } from "./about.js";
+import { aboutLines, windowTitle } from "./about.js";
 import { Composer, type ComposerHandle } from "./Composer.js";
 import { AgentIcon, Feed } from "./Feed.js";
 import { RulesDialog } from "./Rules.js";
 import { SettingsDialog } from "./Settings.js";
-import { UNASSIGNED } from "./state.js";
+import { totalUnread, UNASSIGNED } from "./state.js";
 import { createStore, PAGE } from "./store.js";
 
 const store = createStore(window.tavern);
@@ -81,8 +81,15 @@ export function App() {
 
   const connected = state.connection.state === "connected";
   const about = aboutLines(info, state.connection.hubVersion, connected);
+  const unreadTotal = totalUnread(state.unread);
   const room = state.rooms.find((r) => r.id === state.selected) ?? null;
   const selected = state.selected;
+
+  useEffect(() => {
+    if (info || unreadTotal > 0) {
+      document.title = windowTitle(info, unreadTotal);
+    }
+  }, [info, unreadTotal]);
 
   useEffect(() => {
     if (connected && selected && selected !== UNASSIGNED) {
@@ -92,16 +99,32 @@ export function App() {
 
   const withAgents = state.rooms.filter((r) => r.peers.length > 0);
   const withoutAgents = state.rooms.filter((r) => r.peers.length === 0);
-  const roomButton = (r: Room) => (
-    <button type="button" key={r.id} className={`room${r.id === selected ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}`} onClick={() => store.select(r.id)}>
-      <span>{r.title}</span>
-      <small>
-        {r.peers.length} agent{r.peers.length === 1 ? "" : "s"}
-        {r.paused ? " - paused" : ""}
-      </small>
-    </button>
-  );
+  const roomButton = (r: Room) => {
+    const unread = state.unread[r.id] ?? 0;
+    return (
+      <button
+        type="button"
+        key={r.id}
+        className={`room${r.id === selected ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}${unread > 0 ? " unread" : ""}`}
+        onClick={() => store.select(r.id)}
+      >
+        <span className="room-row">
+          <span className="room-title">{r.title}</span>
+          {unread > 0 && (
+            <span className="unread-badge" title={`${unread} unread`}>
+              {unread}
+            </span>
+          )}
+        </span>
+        <small>
+          {r.peers.length} agent{r.peers.length === 1 ? "" : "s"}
+          {r.paused ? " - paused" : ""}
+        </small>
+      </button>
+    );
+  };
   const unassigned = state.messages[UNASSIGNED] ?? [];
+  const unassignedUnread = state.unread[UNASSIGNED] ?? 0;
   const messages = selected === null ? [] : (state.messages[selected] ?? []);
 
   return (
@@ -112,8 +135,19 @@ export function App() {
           {withoutAgents.length > 0 && <div className="nav-group">No agents running</div>}
           {withoutAgents.map(roomButton)}
           {unassigned.length > 0 && (
-            <button type="button" className={`room unassigned${selected === UNASSIGNED ? " active" : ""}`} onClick={() => store.select(UNASSIGNED)}>
-              <span>Unassigned</span>
+            <button
+              type="button"
+              className={`room unassigned${selected === UNASSIGNED ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
+              onClick={() => store.select(UNASSIGNED)}
+            >
+              <span className="room-row">
+                <span className="room-title">Unassigned</span>
+                {unassignedUnread > 0 && (
+                  <span className="unread-badge" title={`${unassignedUnread} unread`}>
+                    {unassignedUnread}
+                  </span>
+                )}
+              </span>
               <small>{unassigned.length} to review</small>
             </button>
           )}

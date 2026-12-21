@@ -1,6 +1,6 @@
 import type { ChatMessage, Room } from "@bot-tavern/protocol";
 import { describe, expect, it } from "vitest";
-import { initialState, reduce, UNASSIGNED } from "./state.js";
+import { initialState, reduce, totalUnread, UNASSIGNED } from "./state.js";
 
 const room = (id: string, over: Partial<Room> = {}): Room => ({
   id,
@@ -97,5 +97,44 @@ describe("status", () => {
     state = reduce(state, { type: "error", message: "boom" });
     expect(state.error).toBe("boom");
     expect(reduce(state, { type: "error", message: null }).error).toBeNull();
+  });
+});
+
+describe("unread", () => {
+  const userSender = { handle: "user", name: "user", sessionId: null, trust: "verified" as const };
+
+  it("counts new messages in other rooms and clears when selected", () => {
+    let state = reduce(initialState, snapshot(room("/a"), room("/b")));
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("m1", "/b", 10) } });
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("m2", "/b", 20) } });
+    expect(state.unread).toEqual({ "/b": 2 });
+    expect(totalUnread(state.unread)).toBe(2);
+
+    state = reduce(state, { type: "select", roomId: "/b" });
+    expect(state.unread).toEqual({});
+    expect(totalUnread(state.unread)).toBe(0);
+  });
+
+  it("counts new messages in the active room while unfocused and clears on focus", () => {
+    let state = reduce(initialState, snapshot(room("/a"), room("/b")));
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("m1", "/a", 10) } });
+    expect(state.unread).toEqual({});
+
+    state = reduce(state, { type: "focus", focused: false });
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("m2", "/a", 20) } });
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("m3", "/b", 30) } });
+    expect(state.unread).toEqual({ "/a": 1, "/b": 1 });
+
+    state = reduce(state, { type: "focus", focused: true });
+    expect(state.unread).toEqual({ "/b": 1 });
+  });
+
+  it("ignores user messages, history loads, and delivery updates", () => {
+    let state = reduce(initialState, snapshot(room("/a"), room("/b")));
+    state = reduce(state, { type: "history", roomId: "/b", messages: [message("h1", "/b", 5)] });
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("u1", "/b", 10, { sender: userSender }) } });
+    state = reduce(state, { type: "event", name: "message_created", params: { message: message("m1", "/b", 20) } });
+    state = reduce(state, { type: "event", name: "message_updated", params: { message: message("m1", "/b", 20, { state: "routed" }) } });
+    expect(state.unread).toEqual({ "/b": 1 });
   });
 });
