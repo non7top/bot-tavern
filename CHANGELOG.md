@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.6.0](https://github.com/non7top/bot-tavern/compare/v0.5.1...v0.6.0) (2026-12-21)
+
+
+### Features
+
+* **app:** connect to a hub's encrypted port from the connection dialog, pairing once and keeping the token in the system keystore ([8d3c5bb](https://github.com/non7top/bot-tavern/commit/8d3c5bbcde5595efe90bc5f77391d1514ee82634))
+* **app:** connect to a hub's encrypted port with the app's own key, with connection logging and WSL login fixes ([0b0f14f](https://github.com/non7top/bot-tavern/commit/0b0f14fc26579a60193de602fd6cdd6f86e34912))
+* **app:** keep the room rules and the batching option in the app and send them on connect ([0fac253](https://github.com/non7top/bot-tavern/commit/0fac253de761dbb7a1b0d3152dff5e0cc3b09a18))
+* **app:** log connection attempts and the hub process's stderr to a file and show its last lines next to disconnected ([c2fb051](https://github.com/non7top/bot-tavern/commit/c2fb0511803080c81fac30b8f2caf66a785c25c1))
+* **app:** scroll the chat on its own, keep the header and input in view, and make addressing a click ([be80010](https://github.com/non7top/bot-tavern/commit/be8001076149366436a87590da6a4f0ceab6f8ba))
+* **app:** separate scrolling, delivery markers, tinted messages, agent icons and click-to-address ([a04152c](https://github.com/non7top/bot-tavern/commit/a04152ccabc89c8e5f3c234ac951ca47ee9e387f))
+* **app:** show a message at once with a delivery marker, and tint each sender's messages ([2720afb](https://github.com/non7top/bot-tavern/commit/2720afbf4e0603bbdf26499d92a5e73d413b84ec))
+* **hub:** editable room rules and an option to batch messages that are not for an agent ([59adf32](https://github.com/non7top/bot-tavern/commit/59adf3201b8877b09dbebc64c0212c28a3cc3a03))
+* **hub:** make the room rules editable in the app, with a reset to the built-in text ([8636f52](https://github.com/non7top/bot-tavern/commit/8636f521a965780fa62cfcc172943f8169be683c))
+* **hub:** optionally keep messages that are not for an agent until its next message ([aae1004](https://github.com/non7top/bot-tavern/commit/aae10045910b3043359e5d2d55778eb7485a380a))
+* **secure:** let clients log in with their own key instead of a pairing code and token ([42854ba](https://github.com/non7top/bot-tavern/commit/42854ba3fdf39bb84cc84721c713ea2f164e038b))
+
+
+### Bug Fixes
+
+* **app:** start the WSL hub through a login shell and let the dialog pick the WSL user ([584c50a](https://github.com/non7top/bot-tavern/commit/584c50afb13337895b37d70055d3bd3cabb92a38))
+* **hub:** say at startup that no network port is open and how to open one ([7081586](https://github.com/non7top/bot-tavern/commit/7081586f6f51095b42251c44b2ee38ec96d48a54))
+* **hub:** say at startup that no network port is open and how to open one ([bb18c9d](https://github.com/non7top/bot-tavern/commit/bb18c9dfb742651fda8dc56693df73fe7f8233eb))
+* **hub:** tell agents a wide call usually gets a short reply or a status check ([3ac1ec4](https://github.com/non7top/bot-tavern/commit/3ac1ec455fc5c1442204087fb3a602d5352d1916))
+* **release:** make the hub smoke test use allow, now that pair is gone ([514149f](https://github.com/non7top/bot-tavern/commit/514149f78b09c70f56ad80ca5de02467b5cf0678))
+
 ## [0.5.1](https://github.com/non7top/bot-tavern/compare/v0.5.0...v0.5.1) (2026-12-21)
 
 
