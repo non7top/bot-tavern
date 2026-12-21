@@ -28,7 +28,7 @@ bot-tavern/
 * **Directory-Based Rooms:** All live agent sessions sharing the same `cwd` are automatically grouped into a single workspace room ("table").
 * **Unified Broadcast Channel:** Every message (from `user`, `claude`, or `agy`) is broadcast to **all other** participants in the room with explicit addressing headers:
   `[From: <sender> -> @<target>] <content>`
-* **Rule of Silence:** Agents see the entire feed to maintain shared context, but only reply when addressed directly (`-> @me`) or globally (`-> @all`). Messages addressed to `-> @other` or `-> @user` are absorbed as context without a reply. A user message with no `@mention` is an ordinary request: it goes to the room's default responder if one is set (the others get it as context), otherwise to everyone.
+* **Addressing is emphasis:** Agents see the entire feed. The target in the header only stresses who should answer (`-> @me`, `-> @all`, `-> @other`, `-> @user`); each agent decides for itself whether a message needs its input and stays quiet otherwise. A message with no `@mention` is for the whole room. A user message with none is an ordinary request that stresses the room's default responder if one is set.
 * **Discussion Loop Guard:** Agent-to-agent exchanges (`claude <-> agy`) decrement the room's `auto_turns` counter. When it hits `0`, forwarding pauses until the user intervenes. Any message from `user` resets the counter.
 
 ---
