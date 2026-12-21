@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Transport } from "@bot-tavern/hub-core";
 import type { PeerInfo } from "@bot-tavern/protocol";
-import { connectClient, type SecureChannel, fetchHubKey } from "@bot-tavern/secure";
+import { clientKeyId, connectClient, createIdentity, fetchHubKey, type Identity, type SecureChannel } from "@bot-tavern/secure";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { until } from "../test/support.js";
 import { AdminError, adminCall } from "./admin.js";
@@ -33,7 +33,8 @@ class NetClient {
   closed = false;
   channel!: SecureChannel;
   hubKey!: Buffer;
-  token = "";
+  identity!: Identity;
+  id = "";
   private nextId = 1;
 
   async call(method: string, params?: unknown): Promise<Record<string, unknown>> {
@@ -53,24 +54,28 @@ let socketPath: string;
 let hub: Hub;
 let server: HubServer;
 let network: Network;
+let unknown: { id: string; name: string | undefined }[];
 const open: NetClient[] = [];
 
-async function pair(client: string): Promise<{ keyId: string; code: string }> {
-  return (await adminCall(socketPath, "pair", { client })) as { keyId: string; code: string };
-}
+const newIdentity = () => {
+  const { identity } = createIdentity();
+  return { identity, id: clientKeyId(identity.publicKey) };
+};
 
-async function join(client: string): Promise<NetClient> {
-  const issued = await pair(client);
+async function connectWith(identity: Identity, name?: string): Promise<NetClient> {
   const net = new NetClient();
-  net.hubKey = await fetchHubKey({ host: "127.0.0.1", port: network.port, keyId: issued.keyId });
-  const { channel, token } = await connectClient(
-    { host: "127.0.0.1", port: network.port, hubKey: net.hubKey, client, code: issued.code },
-    net.handlers,
-  );
-  net.channel = channel;
-  net.token = token;
+  net.identity = identity;
+  net.id = clientKeyId(identity.publicKey);
+  net.hubKey = await fetchHubKey({ host: "127.0.0.1", port: network.port, keyId: network.keyId });
+  net.channel = await connectClient({ host: "127.0.0.1", port: network.port, hubKey: net.hubKey, identity, name }, net.handlers);
   open.push(net);
   return net;
+}
+
+async function join(name: string): Promise<NetClient> {
+  const { identity, id } = newIdentity();
+  await adminCall(socketPath, "allow_client", { id, name });
+  return connectWith(identity, name);
 }
 
 beforeEach(async () => {
@@ -80,7 +85,14 @@ beforeEach(async () => {
   await hub.refresh();
   server = new HubServer(hub);
   await server.listen(socketPath);
-  network = new Network(server, { host: "127.0.0.1", port: 0, keyPath: path.join(dir, "hub.key"), clientsPath: path.join(dir, "clients.json") });
+  unknown = [];
+  network = new Network(server, {
+    host: "127.0.0.1",
+    port: 0,
+    keyPath: path.join(dir, "hub.key"),
+    clientsPath: path.join(dir, "allowed-clients.json"),
+    onUnknownClient: (id, name) => unknown.push({ id, name }),
+  });
   await network.start();
 });
 
@@ -112,19 +124,29 @@ describe("the hub key", () => {
   it("is made once, private, and gives the same id after a restart", async () => {
     const keyPath = path.join(dir, "hub.key");
     expect(fs.statSync(keyPath).mode & 0o777).toBe(0o600);
-    const again = new Network(server, { host: "127.0.0.1", port: 0, keyPath, clientsPath: path.join(dir, "clients.json") });
+    const again = new Network(server, { host: "127.0.0.1", port: 0, keyPath, clientsPath: path.join(dir, "allowed-clients.json") });
     expect(again.keyId).toBe(network.keyId);
     expect(network.keyId).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   });
 });
 
-describe("pairing and use over the network", () => {
-  it("pairs with a code, gets the snapshot and answers requests", async () => {
+describe("allowing and using a client key over the network", () => {
+  it("lets an allowed key in, gives it the snapshot and answers requests", async () => {
     const client = await join("laptop");
     await until(() => client.notifications("rooms_snapshot").length > 0, "the snapshot");
     const reply = await client.call("list_rooms");
     expect((reply.result as { rooms: { id: string }[] }).rooms.map((r) => r.id)).toEqual([ROOM]);
-    expect((await adminCall(socketPath, "list_clients", {})) as unknown).toMatchObject({ clients: [{ name: "laptop" }] });
+    expect((await adminCall(socketPath, "list_clients", {})) as unknown).toMatchObject({ clients: [{ id: client.id, name: "laptop" }] });
+  });
+
+  it("reports a key that is not allowed yet, once, with the id to allow", async () => {
+    const { identity, id } = newIdentity();
+    await expect(connectWith(identity, "laptop")).rejects.toThrow(`bot-tavern-hub allow ${id}`);
+    await expect(connectWith(identity, "laptop")).rejects.toThrow(`allow ${id}`);
+    expect(unknown).toEqual([{ id, name: "laptop" }]);
+
+    await adminCall(socketPath, "allow_client", { id });
+    await expect(connectWith(identity)).resolves.toBeDefined();
   });
 
   it("shows a message sent by one network client to another", async () => {
@@ -136,40 +158,35 @@ describe("pairing and use over the network", () => {
 
   it("does not offer the admin commands to a network client", async () => {
     const client = await join("laptop");
-    for (const method of ["pair", "list_clients", "revoke_client"]) {
-      expect((await client.call(method, { client: "laptop" })).error).toMatchObject({ code: -32601 });
+    for (const method of ["allow_client", "list_clients", "revoke_client"]) {
+      expect((await client.call(method, { id: client.id })).error).toMatchObject({ code: -32601 });
     }
-    expect(network.clients.list().map((c) => c.name)).toEqual(["laptop"]);
-    expect(network.clients.isActive("laptop")).toBe(true);
+    expect(network.keys.list().map((key) => key.id)).toEqual([client.id]);
+    expect(network.keys.isAllowed(client.id)).toBe(true);
   });
 
-  it("refuses a second code for a client that is already paired, and a bad name", async () => {
-    await join("laptop");
-    await expect(pair("laptop")).rejects.toMatchObject({ code: -32602 });
-    await expect(pair("../etc")).rejects.toMatchObject({ code: -32602 });
+  it("refuses an allow with a bad id or name", async () => {
+    await expect(adminCall(socketPath, "allow_client", { id: "nonsense" })).rejects.toMatchObject({ code: -32602 });
+    await expect(adminCall(socketPath, "allow_client", { id: newIdentity().id, name: "../etc" })).rejects.toMatchObject({ code: -32602 });
+    await expect(adminCall(socketPath, "allow_client", {})).rejects.toMatchObject({ code: -32602 });
   });
 
-  it("drops a client the moment it is revoked, and refuses its token afterwards", async () => {
+  it("drops a client the moment it is revoked, and refuses its key afterwards", async () => {
     const client = await join("laptop");
-    await adminCall(socketPath, "revoke_client", { client: "laptop" });
+    await adminCall(socketPath, "revoke_client", { id: client.id });
     await until(() => client.closed, "the client to be dropped");
-    await expect(
-      connectClient(
-        { host: "127.0.0.1", port: network.port, hubKey: client.hubKey, client: "laptop", token: client.token },
-        { onLine: () => undefined, onClose: () => undefined },
-      ),
-    ).rejects.toThrow();
-    await expect(adminCall(socketPath, "revoke_client", { client: "laptop" })).rejects.toMatchObject({ code: -32001 });
+    await expect(connectWith(client.identity)).rejects.toThrow();
+    await expect(adminCall(socketPath, "revoke_client", { id: client.id })).rejects.toMatchObject({ code: -32001 });
   });
 });
 
 describe("a hub without a network listener", () => {
-  it("has no pairing commands", async () => {
+  it("has no client commands", async () => {
     const plain = new HubServer(hub);
     const plainSocket = path.join(dir, "plain", "hub.sock");
     await plain.listen(plainSocket);
-    await expect(adminCall(plainSocket, "pair", { client: "laptop" })).rejects.toBeInstanceOf(AdminError);
-    await expect(adminCall(plainSocket, "pair", { client: "laptop" })).rejects.toMatchObject({ code: -32601 });
+    await expect(adminCall(plainSocket, "allow_client", { id: newIdentity().id })).rejects.toBeInstanceOf(AdminError);
+    await expect(adminCall(plainSocket, "allow_client", { id: newIdentity().id })).rejects.toMatchObject({ code: -32601 });
     await plain.close();
   });
 });

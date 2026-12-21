@@ -1,6 +1,6 @@
 import type { ConnectionState } from "@bot-tavern/client";
 import type { CommandName, EventName } from "@bot-tavern/protocol";
-import type { Settings } from "./settings.js";
+import type { AppKey, Settings, TrustInput } from "./settings.js";
 
 export const IPC = {
   call: "hub:call",
@@ -9,6 +9,8 @@ export const IPC = {
   getState: "hub:get-state",
   getSettings: "settings:get",
   setSettings: "settings:set",
+  trustHub: "hub:trust",
+  getAppKey: "app:key",
   getInfo: "app:info",
 } as const;
 
@@ -34,5 +36,9 @@ export interface TavernApi {
   getState(): Promise<ConnectionStatus>;
   getSettings(): Promise<{ settings: Settings; problem: string | null }>;
   setSettings(settings: Settings): Promise<Settings>;
+  /** Trusts the hub whose key matches the typed id, pins its key, connects, and returns the saved settings. */
+  trustHub(input: TrustInput): Promise<Settings>;
+  /** This app's own key id, which the hub has to be told to allow. Never the private key. */
+  getAppKey(): Promise<AppKey>;
   getInfo(): Promise<AppInfo>;
 }

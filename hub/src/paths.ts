@@ -7,7 +7,7 @@ export interface HubPaths {
   logPath: string;
   pidPath: string;
   socketPath: string;
-  /** The hub's Noise static key and the paired-client list, both mode 0600. */
+  /** The hub's Noise static key and the list of allowed client keys, both mode 0600. */
   keyPath: string;
   clientsPath: string;
   /** Default role text per agent label, edited through the hub. */
@@ -25,7 +25,7 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home = os.hom
     pidPath: path.join(stateDir, "hub.pid"),
     socketPath: env.BOT_TAVERN_SOCKET || path.join(runtime, "hub.sock"),
     keyPath: path.join(stateDir, "hub.key"),
-    clientsPath: path.join(stateDir, "clients.json"),
+    clientsPath: path.join(stateDir, "allowed-clients.json"),
     rolesPath: path.join(stateDir, "roles.json"),
   };
 }

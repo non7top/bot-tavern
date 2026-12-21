@@ -142,6 +142,7 @@ export function App() {
           initial={settings.settings}
           problem={settings.problem}
           onSave={async (next) => setSettings({ settings: await window.tavern.setSettings(next), problem: null })}
+          onTrust={async (input) => setSettings({ settings: await window.tavern.trustHub(input), problem: null })}
           onClose={() => setShowSettings(false)}
         />
       )}

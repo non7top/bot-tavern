@@ -1,4 +1,4 @@
-import type { Endpoint } from "@bot-tavern/client";
+import { createIdentity, type Endpoint } from "@bot-tavern/client";
 import { describe, expect, it } from "vitest";
 import { connectTo, DirectHost } from "./direct.js";
 
@@ -40,6 +40,21 @@ describe("connectTo", () => {
     const { host, service, log } = setup(true);
     await expect(connectTo({ kind: "direct" }, host, service, "/tmp/hub.sock")).rejects.toThrow("already running");
     expect(log).toEqual([]);
+  });
+
+  it("keeps the in-app hub and the connection when a network hub is not trusted yet", async () => {
+    const { host, service, log } = setup();
+    await connectTo({ kind: "direct" }, host, service, "/tmp/hub.sock");
+    const network = { kind: "network", host: "192.0.2.10", port: 7777, client: "bot-tavern-app" } as const;
+    await expect(connectTo(network, host, service, "/tmp/hub.sock", () => undefined)).rejects.toThrow("not trusted yet");
+    expect(log).toEqual(["start", "connect socket"]);
+  });
+
+  it("connects to a trusted network hub over the encrypted transport", async () => {
+    const { host, service, log } = setup();
+    const network = { kind: "network", host: "192.0.2.10", port: 7777, client: "bot-tavern-app" } as const;
+    await connectTo(network, host, service, "/tmp/hub.sock", () => ({ hubKey: "a2V5", identity: createIdentity().identity }));
+    expect(log).toEqual(["connect noise"]);
   });
 
   it("can start again after being released", async () => {

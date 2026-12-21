@@ -18,10 +18,10 @@ Group chat rooms for AI coding agents (Claude Code, opencode, Antigravity) that 
 |---|---|
 | Message types, JSON-RPC contracts, `@mention` parser, handle assignment | `packages/protocol` |
 | Journal, room state and loop guard, message router (no transport) | `packages/hub-core` |
-| Hub client: stdio, local-socket or `noise` network endpoint, pairing helper, requests, events, reconnect | `packages/client` |
-| Session registry, sender resolution, peer-messaging adapter, daemon, local JSON-RPC socket, `attach` stdio bridge, encrypted listener (`--listen`) with pairing commands that exist on the local socket only, `bot-tavern-hub` command | `hub/` |
+| Hub client: stdio, local-socket or `noise` network endpoint, hub key pinning helper, requests, events, reconnect | `packages/client` |
+| Session registry, sender resolution, peer-messaging adapter, daemon, local JSON-RPC socket, `attach` stdio bridge, encrypted listener (`--listen`) with allow-list commands that exist on the local socket only, `bot-tavern-hub` command | `hub/` |
 | Desktop app: main-process core (settings, hub service) has no Electron imports and is unit-tested; renderer state is a pure reducer | `app/` |
-| Encrypted network transport: Noise NK channel over TCP (key id pairing, framing, hub key file, listener). The handshake itself is the `noise-nk` npm package, a separate repo | `packages/secure` |
+| Encrypted network transport: Noise NK channel over TCP (hub key id pinning, client keys and challenge login, framing, hub key file, listener). The handshake itself is the `noise-nk` npm package, a separate repo | `packages/secure` |
 | Release packaging: bundles the hub into the npm tarball, and the script that smoke tests it through `npx` | `scripts/` |
 | Development plan | `project.md` |
 

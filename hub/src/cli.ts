@@ -18,9 +18,9 @@ const USAGE = `usage: bot-tavern-hub <command> [--socket PATH] [--state-dir DIR]
   attach                     bridge stdin/stdout to the hub's socket, starting the hub if needed
   version                    print the hub's version and build
   id                         print the hub key id a client types to trust this hub
-  pair NAME                  print a one-time code that pairs a client called NAME (the hub must run with --listen)
-  clients                    list paired clients
-  revoke NAME                unpair a client and drop its connections
+  allow KEYID [NAME]         let the app with that key id connect to the network port (the hub must run with --listen)
+  clients                    list the allowed client keys
+  revoke KEYID               remove a client key and drop its connections
 `;
 
 interface Parsed {
@@ -72,7 +72,13 @@ async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
   try {
     await server.listen(paths.socketPath);
     if (listen) {
-      network = new Network(server, { ...listen, keyPath: paths.keyPath, clientsPath: paths.clientsPath });
+      network = new Network(server, {
+        ...listen,
+        keyPath: paths.keyPath,
+        clientsPath: paths.clientsPath,
+        onUnknownClient: (id, name, address) =>
+          log("INFO", `app ${id}${name ? ` (${name})` : ""} from ${address} wants to connect: run bot-tavern-hub allow ${id}`),
+      });
       await network.start();
     }
   } catch (error) {
@@ -85,6 +91,7 @@ async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
   log("INFO", `hub listening on ${paths.socketPath}`);
   if (network && listen) {
     log("INFO", `hub listening on ${listen.host}:${network.port} (encrypted), key id ${network.keyId}`);
+    log("INFO", "to let an app in, run: bot-tavern-hub allow KEYID (the app shows its key id, and this log shows it when the app connects)");
   } else {
     log("INFO", "no network port: add --listen HOST:PORT to accept encrypted connections from other machines");
   }
@@ -125,7 +132,7 @@ async function admin(paths: HubPaths, method: string, params: unknown): Promise<
 const needName = (positional: string[], command: string): string => {
   const name = positional[0];
   if (!name || positional.length > 1) {
-    throw new Error(`usage: bot-tavern-hub ${command} NAME`);
+    throw new Error(`usage: bot-tavern-hub ${command} KEYID`);
   }
   return name;
 };
@@ -153,23 +160,23 @@ async function main(): Promise<void> {
     });
   } else if (command === "id") {
     console.log(keyId(loadOrCreateKeyPair(paths.keyPath).publicKey));
-  } else if (command === "pair") {
-    const client = needName(positional, "pair");
-    const issued = (await admin(paths, "pair", { client })) as { code: string; expiresAt: number; keyId: string; host: string; port: number };
-    console.log(`pairing code for ${client}: ${issued.code}`);
-    console.log(`valid until ${new Date(issued.expiresAt).toISOString()}, 3 tries`);
-    console.log(`hub key id: ${issued.keyId}`);
-    console.log(`hub address: ${issued.host}:${issued.port}`);
+  } else if (command === "allow") {
+    const [id, name, ...extra] = positional;
+    if (!id || extra.length > 0) {
+      throw new Error("usage: bot-tavern-hub allow KEYID [NAME]");
+    }
+    const allowed = (await admin(paths, "allow_client", { id, ...(name ? { name } : {}) })) as { id: string };
+    console.log(`allowed ${allowed.id}`);
   } else if (command === "clients") {
-    const { clients } = (await admin(paths, "list_clients", {})) as { clients: { name: string; createdAt: number; revokedAt?: number }[] };
+    const { clients } = (await admin(paths, "list_clients", {})) as { clients: { id: string; name?: string; addedAt: number; revokedAt?: number }[] };
     for (const entry of clients) {
       const revoked = entry.revokedAt ? `  revoked ${new Date(entry.revokedAt).toISOString()}` : "";
-      console.log(`${entry.name}  paired ${new Date(entry.createdAt).toISOString()}${revoked}`);
+      console.log(`${entry.id}  ${entry.name ?? "-"}  allowed ${new Date(entry.addedAt).toISOString()}${revoked}`);
     }
   } else if (command === "revoke") {
-    const client = needName(positional, "revoke");
-    await admin(paths, "revoke_client", { client });
-    console.log(`revoked ${client}`);
+    const id = needName(positional, "revoke");
+    const revoked = (await admin(paths, "revoke_client", { id })) as { revoked: string };
+    console.log(`revoked ${revoked.revoked}`);
   } else {
     process.stderr.write(USAGE);
     process.exitCode = command ? 2 : 0;

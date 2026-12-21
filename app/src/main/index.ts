@@ -1,10 +1,13 @@
 import path from "node:path";
-import { HubClient } from "@bot-tavern/client";
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { HubClient, pinHub } from "@bot-tavern/client";
+import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
 import { type AppInfo, type ConnectionStatus, IPC } from "../shared/ipc.js";
-import { defaultSettings, parseSettings } from "../shared/settings.js";
+import { type AppKey, defaultSettings, type NetworkLookup, parseSettings, parseTrustInput } from "../shared/settings.js";
+import { AppLog, describeEndpoint, StderrTail, withTail } from "./core/appLog.js";
 import { connectTo, DirectHost } from "./core/direct.js";
+import { HubPins } from "./core/hubPins.js";
 import { type HubClientLike, HubService } from "./core/hubService.js";
+import { IdentityStore, type SecretBox } from "./core/identityStore.js";
 import { inProcessPaths, launchInProcessHub } from "./core/inProcessHub.js";
 import { type Loaded, loadSettings, saveSettings } from "./core/settingsStore.js";
 
@@ -13,6 +16,14 @@ declare const __BUILD_REF__: string;
 
 const appInfo = (): AppInfo => ({ version: app.getVersion(), build: __BUILD_REF__, electron: process.versions.electron });
 const versionLabel = () => `${appInfo().version} (${appInfo().build})`;
+
+// Electron's Linux fallback "basic_text" stores the secret as readable text, so it counts as no keystore.
+const keystore: SecretBox = {
+  available: () =>
+    safeStorage.isEncryptionAvailable() && !(process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text"),
+  encrypt: (text) => safeStorage.encryptString(text).toString("base64"),
+  decrypt: (text) => safeStorage.decryptString(Buffer.from(text, "base64")),
+};
 
 const direct = new DirectHost(() => launchInProcessHub(process.platform, versionLabel()));
 let status: ConnectionStatus = { state: "disconnected" };
@@ -24,12 +35,26 @@ const send = (channel: string, ...args: unknown[]) => {
   }
 };
 
+const log = new AppLog(path.join(app.getPath("userData"), "logs", "app.log"));
+const stderrTail = new StderrTail();
+
 const service = new HubService(
-  (endpoint) => new HubClient({ endpoint, requestTimeoutMs: 30000 }) as unknown as HubClientLike,
+  (endpoint) => {
+    log.info(`connecting: ${describeEndpoint(endpoint)}`);
+    stderrTail.clear();
+    const onLog = (text: string) => {
+      for (const line of stderrTail.push(text)) {
+        log.info(`hub process: ${line}`);
+      }
+    };
+    return new HubClient({ endpoint, requestTimeoutMs: 30000, onLog }) as unknown as HubClientLike;
+  },
   {
     event: (name, params) => send(IPC.event, name, params),
     state: (state, detail, hubVersion) => {
-      status = { state, detail, hubVersion };
+      const shown = state === "disconnected" ? withTail(detail, stderrTail.text()) : detail;
+      log.write(state === "disconnected" ? "ERROR" : "INFO", `hub ${state}${shown ? `: ${shown}` : ""}${hubVersion ? ` (hub ${hubVersion})` : ""}`);
+      status = { state, detail: shown, hubVersion };
       send(IPC.state, status);
     },
   },
@@ -69,20 +94,59 @@ app.whenReady().then(() => {
   }
   const settingsFile = path.join(app.getPath("userData"), "settings.json");
   loaded = loadSettings(settingsFile, defaultSettings(process.platform));
+  log.info(`bot-tavern ${versionLabel()} starting on ${process.platform}, electron ${process.versions.electron}, endpoint ${loaded.settings.endpoint.kind}`);
+  if (loaded.problem) {
+    log.error(`settings ignored: ${loaded.problem}`);
+  }
+  const identities = new IdentityStore(path.join(app.getPath("userData"), "identity.json"), keystore);
+  const pins = new HubPins(path.join(app.getPath("userData"), "hub-keys.json"));
+  const networkFor: NetworkLookup = (setting) => {
+    const hubKey = pins.get(setting.host, setting.port);
+    return hubKey ? { hubKey, identity: identities.load().identity } : undefined;
+  };
 
   ipcMain.handle(IPC.call, (_event, method: unknown, params: unknown) => service.call(method, params));
   ipcMain.handle(IPC.getState, () => status);
   ipcMain.handle(IPC.getInfo, appInfo);
   ipcMain.handle(IPC.getSettings, () => loaded);
-  ipcMain.handle(IPC.setSettings, async (_event, raw: unknown) => {
-    const settings = parseSettings(raw);
-    await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath);
-    saveSettings(settingsFile, settings);
-    loaded = { settings, problem: null };
-    return settings;
+  ipcMain.handle(IPC.getAppKey, (): AppKey => {
+    try {
+      return { id: identities.load().id, problem: null };
+    } catch (error) {
+      return { id: null, problem: (error as Error).message };
+    }
   });
+  const failureLogged = <T>(what: string, run: () => Promise<T>): Promise<T> =>
+    run().catch((error: Error) => {
+      log.error(`${what} failed: ${error.message}`);
+      throw error;
+    });
+  ipcMain.handle(IPC.setSettings, (_event, raw: unknown) =>
+    failureLogged("saving the connection", async () => {
+      const settings = parseSettings(raw);
+      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor);
+      saveSettings(settingsFile, settings);
+      loaded = { settings, problem: null };
+      return settings;
+    }),
+  );
+  ipcMain.handle(IPC.trustHub, (_event, raw: unknown) =>
+    failureLogged("trusting the hub", async () => {
+      const input = parseTrustInput(raw);
+      log.info(`checking the key of ${input.host}:${input.port} against id ${input.keyId}`);
+      identities.load();
+      pins.put(input.host, input.port, await pinHub(input));
+      log.info(`trusting ${input.host}:${input.port}; this app's key id is ${identities.load().id}`);
+      const settings = parseSettings({ endpoint: { kind: "network", host: input.host, port: input.port, client: input.client } });
+      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor);
+      saveSettings(settingsFile, settings);
+      loaded = { settings, problem: null };
+      return settings;
+    }),
+  );
 
-  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath).catch((error: Error) => {
+  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor).catch((error: Error) => {
+    log.error(`connect failed: ${error.message}`);
     status = { state: "disconnected", detail: error.message };
     send(IPC.state, status);
   });

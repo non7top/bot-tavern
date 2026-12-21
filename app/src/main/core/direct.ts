@@ -1,5 +1,5 @@
 import type { Endpoint } from "@bot-tavern/client";
-import { type EndpointSetting, toEndpoint } from "../../shared/settings.js";
+import { type EndpointSetting, type NetworkLookup, toEndpoint } from "../../shared/settings.js";
 
 export interface Running {
   stop(): Promise<void>;
@@ -28,11 +28,14 @@ export async function connectTo(
   host: DirectHost,
   service: { connect(endpoint: Endpoint): void },
   directSocket: string,
+  networkFor?: NetworkLookup,
 ): Promise<void> {
+  // Resolve first: a network setting with no trusted hub key must fail before the in-app hub is touched.
+  const endpoint = toEndpoint(setting, directSocket, networkFor);
   if (setting.kind === "direct") {
     await host.ensure();
   } else {
     await host.release();
   }
-  service.connect(toEndpoint(setting, directSocket));
+  service.connect(endpoint);
 }

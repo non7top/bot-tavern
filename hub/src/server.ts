@@ -23,7 +23,7 @@ function isLive(socketPath: string): Promise<boolean> {
   });
 }
 
-/** Methods only the local socket may call: they pair and revoke network clients, so a network client must never reach them. */
+/** Methods only the local socket may call: they allow and revoke network clients, so a network client must never reach them. */
 export type AdminHandlers = Record<string, (params: Record<string, unknown>) => unknown | Promise<unknown>>;
 
 interface Peer {
