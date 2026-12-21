@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/non7top/bot-tavern/compare/v0.5.0...v0.5.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **hub:** print the hub's own log lines with a date and pid like the library's, and log the version at start ([5e0e798](https://github.com/non7top/bot-tavern/commit/5e0e798505f7cfcd41ab083aceb8c2be4d3b6601))
+* **hub:** print the hub's own log lines with a date and pid like the library's, and log the version at start ([28bde6a](https://github.com/non7top/bot-tavern/commit/28bde6ac892928f51322818a76ea4c5b594263ae))
+
 ## [0.5.0](https://github.com/non7top/bot-tavern/compare/v0.4.0...v0.5.0) (2026-12-21)
 
 
