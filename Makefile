@@ -7,7 +7,7 @@ RUN_FLAGS ?=
 COMPOSE := docker compose
 RUN := $(COMPOSE) run --rm $(RUN_FLAGS)
 
-.PHONY: help image image-win install lock npm lint typecheck test check build pack-hub pack-app stop destroy
+.PHONY: help image image-win install lock npm lint typecheck test check build pack-hub smoke-hub pack-app stop destroy
 
 help: ## Show this help
 	@grep -hE '^[a-z][a-z-]*:.*?## ' $(MAKEFILE_LIST) \
@@ -44,6 +44,14 @@ build: ## Compile every workspace
 
 pack-hub: ## Build the single-file hub tarball into pack/ (VERSION=x.y.z overrides the root version)
 	$(RUN) dev npm run pack:hub $(if $(VERSION),-- --version $(VERSION))
+
+smoke-hub: ## Run the packed hub through npx in a clean container (VERSION=x.y.z, after pack-hub)
+	$(if $(VERSION),,$(error VERSION=x.y.z is required))
+	docker run --rm --user $(DOCKER_UID):$(DOCKER_GID) \
+		--label local.repo=bot-tavern --label local.purpose="npx smoke test of the hub tarball" --label local.lifecycle=disposable \
+		--tmpfs /tmp:exec,mode=1777 -e TMPDIR=/tmp -e npm_config_cache=/tmp/npm \
+		-v $(CURDIR)/pack:/pack:ro -v $(CURDIR)/scripts:/scripts:ro \
+		node:26-bookworm sh /scripts/smoke-hub.sh /pack/bot-tavern-hub-$(VERSION).tgz
 
 pack-app: ## Build the Windows installer and portable exe into app/release/ (VERSION=x.y.z sets the app version)
 	$(COMPOSE) run --rm $(RUN_FLAGS) win npm run pack:app $(if $(VERSION),-- -c.extraMetadata.version=$(VERSION))
