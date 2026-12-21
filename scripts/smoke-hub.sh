@@ -38,8 +38,10 @@ until grep -q "(encrypted)" "$work/run.log" 2>/dev/null; do
 done
 grep -q "key id $id" "$work/run.log" || fail "the running hub prints a different key id than 'id'"
 
-hub pair smoke | grep -Eq 'pairing code for smoke: [0-9A-Z]{4}-[0-9A-Z]{4}$' || fail "pair printed no code"
-hub clients >/dev/null || fail "clients failed"
+key=ABCD-EFGH-IJKL-MNOP-QRST-UVWX
+hub allow "$key" smoke | grep -Fxq "allowed $key" || fail "allow did not accept a key id"
+hub clients | grep -Fq "$key" || fail "clients does not list the allowed key"
+hub revoke "$key" >/dev/null || fail "revoke failed"
 stop_hub
 
 # attach has to start the hub by running its own file again, which a bundle can get wrong.
