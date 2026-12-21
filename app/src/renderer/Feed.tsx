@@ -2,6 +2,7 @@ import type { ChatMessage, PeerInfo } from "@bot-tavern/protocol";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { agentLook, peerDetails } from "./agents.js";
 import { deliveryMark } from "./delivery.js";
+import { MessageMarkdown } from "./Markdown.js";
 import { nearBottom } from "./scroll.js";
 
 interface FeedProps {
@@ -81,7 +82,7 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
         {message.consensus && <span className="state consensus">consensus</span>}
         <time>{new Date(message.createdAt).toLocaleTimeString()}</time>
       </header>
-      <p>{message.content}</p>
+      <MessageMarkdown content={message.content} />
       {failed.length > 0 && <div className="failures">Not delivered to {failed.map((d) => `@${d.handle} (${d.error ?? "error"})`).join(", ")}</div>}
       {message.state === "quarantined" && <Resolve {...props} />}
     </article>
