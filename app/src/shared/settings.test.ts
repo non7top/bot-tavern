@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, defaultSettings, parseSettings, SettingsError, toEndpoint } from "./settings.js";
+import { DEFAULT_SETTINGS, defaultSettings, parsePairInput, parseSettings, SettingsError, toEndpoint } from "./settings.js";
 
 const SOCK = "/run/user/1000/bot-tavern/hub.sock";
 
@@ -30,6 +30,49 @@ describe("parseSettings", () => {
     expect(() => parseSettings({ endpoint: { kind: "tcp" } })).toThrow("unknown endpoint kind");
     expect(() => parseSettings({})).toThrow("endpoint is missing");
     expect(() => parseSettings(null)).toThrow(SettingsError);
+  });
+});
+
+describe("network endpoint", () => {
+  const network = { kind: "network", host: "192.0.2.10", port: 7777, client: "bot-tavern-app" } as const;
+
+  it("accepts a host, a port and a client name, and keeps no secret in the settings", () => {
+    expect(parseSettings({ endpoint: { ...network, token: "t", hubKey: "k" } })).toEqual({ endpoint: network });
+  });
+
+  it("refuses a bad port, a host that looks like an option and a client name with odd characters", () => {
+    expect(() => parseSettings({ endpoint: { ...network, port: 0 } })).toThrow("port");
+    expect(() => parseSettings({ endpoint: { ...network, port: 70000 } })).toThrow("port");
+    expect(() => parseSettings({ endpoint: { ...network, port: "7777" } })).toThrow("port");
+    expect(() => parseSettings({ endpoint: { ...network, host: "-x" } })).toThrow(SettingsError);
+    expect(() => parseSettings({ endpoint: { ...network, client: "a b" } })).toThrow("client name");
+  });
+
+  it("connects with the saved pairing and refuses to connect without one", () => {
+    expect(toEndpoint(network, SOCK, () => ({ hubKey: "a2V5", token: "tok" }))).toEqual({
+      kind: "noise",
+      host: "192.0.2.10",
+      port: 7777,
+      hubKey: "a2V5",
+      client: "bot-tavern-app",
+      token: "tok",
+    });
+    expect(() => toEndpoint(network, SOCK, () => undefined)).toThrow("not paired");
+    expect(() => toEndpoint(network, SOCK)).toThrow("not paired");
+  });
+});
+
+describe("parsePairInput", () => {
+  const input = { host: "192.0.2.10", port: 7777, keyId: "VMDY-RZHX-61RA", client: "bot-tavern-app", code: "K7QF-2M9X" };
+
+  it("accepts what the hub prints", () => {
+    expect(parsePairInput(input)).toEqual(input);
+  });
+
+  it("refuses a missing key id or code and drops unknown fields", () => {
+    expect(() => parsePairInput({ ...input, keyId: "" })).toThrow("key id");
+    expect(() => parsePairInput({ ...input, code: "x y" })).toThrow("pairing code");
+    expect(parsePairInput({ ...input, extra: 1 })).toEqual(input);
   });
 });
 

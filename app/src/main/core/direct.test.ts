@@ -42,6 +42,21 @@ describe("connectTo", () => {
     expect(log).toEqual([]);
   });
 
+  it("keeps the in-app hub and the connection when a network hub has no saved pairing", async () => {
+    const { host, service, log } = setup();
+    await connectTo({ kind: "direct" }, host, service, "/tmp/hub.sock");
+    const network = { kind: "network", host: "192.0.2.10", port: 7777, client: "bot-tavern-app" } as const;
+    await expect(connectTo(network, host, service, "/tmp/hub.sock", () => undefined)).rejects.toThrow("not paired");
+    expect(log).toEqual(["start", "connect socket"]);
+  });
+
+  it("connects to a paired network hub over the encrypted transport", async () => {
+    const { host, service, log } = setup();
+    const network = { kind: "network", host: "192.0.2.10", port: 7777, client: "bot-tavern-app" } as const;
+    await connectTo(network, host, service, "/tmp/hub.sock", () => ({ hubKey: "a2V5", token: "tok" }));
+    expect(log).toEqual(["connect noise"]);
+  });
+
   it("can start again after being released", async () => {
     const { host, service, log } = setup();
     await connectTo({ kind: "direct" }, host, service, "/tmp/hub.sock");

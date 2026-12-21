@@ -1,6 +1,6 @@
 import type { ConnectionState } from "@bot-tavern/client";
 import type { CommandName, EventName } from "@bot-tavern/protocol";
-import type { Settings } from "./settings.js";
+import type { PairInput, Settings } from "./settings.js";
 
 export const IPC = {
   call: "hub:call",
@@ -9,6 +9,7 @@ export const IPC = {
   getState: "hub:get-state",
   getSettings: "settings:get",
   setSettings: "settings:set",
+  pairHub: "hub:pair",
   getInfo: "app:info",
 } as const;
 
@@ -34,5 +35,7 @@ export interface TavernApi {
   getState(): Promise<ConnectionStatus>;
   getSettings(): Promise<{ settings: Settings; problem: string | null }>;
   setSettings(settings: Settings): Promise<Settings>;
+  /** Pairs with a hub's encrypted port, keeps the result in the keystore, connects, and returns the saved settings. */
+  pairHub(input: PairInput): Promise<Settings>;
   getInfo(): Promise<AppInfo>;
 }

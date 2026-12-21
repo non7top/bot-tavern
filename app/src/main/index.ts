@@ -1,11 +1,12 @@
 import path from "node:path";
-import { HubClient } from "@bot-tavern/client";
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { HubClient, pairWithHub } from "@bot-tavern/client";
+import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
 import { type AppInfo, type ConnectionStatus, IPC } from "../shared/ipc.js";
-import { defaultSettings, parseSettings } from "../shared/settings.js";
+import { defaultSettings, parsePairInput, parseSettings } from "../shared/settings.js";
 import { connectTo, DirectHost } from "./core/direct.js";
 import { type HubClientLike, HubService } from "./core/hubService.js";
 import { inProcessPaths, launchInProcessHub } from "./core/inProcessHub.js";
+import { PairingStore, type SecretBox } from "./core/pairingStore.js";
 import { type Loaded, loadSettings, saveSettings } from "./core/settingsStore.js";
 
 // Stamped in by electron.vite.config.ts from BOT_TAVERN_BUILD_REF.
@@ -13,6 +14,14 @@ declare const __BUILD_REF__: string;
 
 const appInfo = (): AppInfo => ({ version: app.getVersion(), build: __BUILD_REF__, electron: process.versions.electron });
 const versionLabel = () => `${appInfo().version} (${appInfo().build})`;
+
+// Electron's Linux fallback "basic_text" stores the secret as readable text, so it counts as no keystore.
+const keystore: SecretBox = {
+  available: () =>
+    safeStorage.isEncryptionAvailable() && !(process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text"),
+  encrypt: (text) => safeStorage.encryptString(text).toString("base64"),
+  decrypt: (text) => safeStorage.decryptString(Buffer.from(text, "base64")),
+};
 
 const direct = new DirectHost(() => launchInProcessHub(process.platform, versionLabel()));
 let status: ConnectionStatus = { state: "disconnected" };
@@ -69,6 +78,8 @@ app.whenReady().then(() => {
   }
   const settingsFile = path.join(app.getPath("userData"), "settings.json");
   loaded = loadSettings(settingsFile, defaultSettings(process.platform));
+  const pairings = new PairingStore(path.join(app.getPath("userData"), "pairings.json"), keystore);
+  const pairingFor = (setting: { host: string; port: number }) => pairings.get(setting.host, setting.port);
 
   ipcMain.handle(IPC.call, (_event, method: unknown, params: unknown) => service.call(method, params));
   ipcMain.handle(IPC.getState, () => status);
@@ -76,13 +87,23 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.getSettings, () => loaded);
   ipcMain.handle(IPC.setSettings, async (_event, raw: unknown) => {
     const settings = parseSettings(raw);
-    await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath);
+    await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, pairingFor);
+    saveSettings(settingsFile, settings);
+    loaded = { settings, problem: null };
+    return settings;
+  });
+  ipcMain.handle(IPC.pairHub, async (_event, raw: unknown) => {
+    const input = parsePairInput(raw);
+    const pairing = await pairWithHub(input);
+    pairings.put(input.host, input.port, pairing);
+    const settings = parseSettings({ endpoint: { kind: "network", host: input.host, port: input.port, client: input.client } });
+    await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, pairingFor);
     saveSettings(settingsFile, settings);
     loaded = { settings, problem: null };
     return settings;
   });
 
-  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath).catch((error: Error) => {
+  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath, pairingFor).catch((error: Error) => {
     status = { state: "disconnected", detail: error.message };
     send(IPC.state, status);
   });

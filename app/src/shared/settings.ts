@@ -1,11 +1,26 @@
-import type { Endpoint } from "@bot-tavern/client";
+import type { Endpoint, Pairing } from "@bot-tavern/client";
+
+/** The hub key and token live in the keystore, never in these settings. */
+export type NetworkSetting = { kind: "network"; host: string; port: number; client: string };
 
 export type EndpointSetting =
   | { kind: "direct" }
   | { kind: "local" }
   | { kind: "wsl"; distro?: string }
   | { kind: "ssh"; host: string }
-  | { kind: "socket"; path: string };
+  | { kind: "socket"; path: string }
+  | NetworkSetting;
+
+export type PairingLookup = (setting: NetworkSetting) => Pairing | undefined;
+
+/** What the user types to pair with a hub's encrypted port. */
+export interface PairInput {
+  host: string;
+  port: number;
+  keyId: string;
+  client: string;
+  code: string;
+}
 
 export interface Settings {
   endpoint: EndpointSetting;
@@ -32,6 +47,43 @@ function safeName(value: unknown, what: string): string {
   return value;
 }
 
+// Same rule as the hub's client names.
+const CLIENT_NAME = /^[A-Za-z0-9._-]{1,64}$/;
+
+function portNumber(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 65535) {
+    throw new SettingsError("the port must be a whole number from 1 to 65535");
+  }
+  return value;
+}
+
+function clientName(value: unknown): string {
+  if (typeof value !== "string" || !CLIENT_NAME.test(value)) {
+    throw new SettingsError("the client name must be 1 to 64 letters, digits and . _ -");
+  }
+  return value;
+}
+
+export function parsePairInput(raw: unknown): PairInput {
+  if (typeof raw !== "object" || raw === null) {
+    throw new SettingsError("pairing input must be an object");
+  }
+  const input = raw as Record<string, unknown>;
+  if (typeof input.keyId !== "string" || !/^[A-Za-z0-9-]{4,32}$/.test(input.keyId)) {
+    throw new SettingsError("type the hub key id exactly as the hub prints it");
+  }
+  if (typeof input.code !== "string" || !/^[A-Za-z0-9-]{4,64}$/.test(input.code)) {
+    throw new SettingsError("type the pairing code exactly as `bot-tavern-hub pair` prints it");
+  }
+  return {
+    host: safeName(input.host, "the host"),
+    port: portNumber(input.port),
+    keyId: input.keyId,
+    client: clientName(input.client),
+    code: input.code,
+  };
+}
+
 export function parseSettings(raw: unknown): Settings {
   if (typeof raw !== "object" || raw === null) {
     throw new SettingsError("settings must be an object");
@@ -56,13 +108,22 @@ export function parseSettings(raw: unknown): Settings {
         throw new SettingsError("the socket path must be absolute");
       }
       return { endpoint: { kind: "socket", path: endpoint.path } };
+    case "network":
+      return {
+        endpoint: {
+          kind: "network",
+          host: safeName(endpoint.host, "the host"),
+          port: portNumber(endpoint.port),
+          client: clientName(endpoint.client),
+        },
+      };
     default:
       throw new SettingsError("unknown endpoint kind");
   }
 }
 
 /** The hub runs where the endpoint says; `attach` starts it there when it is not running. `directSocket` is where the app's own hub listens. */
-export function toEndpoint(setting: EndpointSetting, directSocket: string): Endpoint {
+export function toEndpoint(setting: EndpointSetting, directSocket: string, pairingFor?: PairingLookup): Endpoint {
   switch (setting.kind) {
     case "direct":
       return { kind: "socket", path: directSocket };
@@ -78,5 +139,12 @@ export function toEndpoint(setting: EndpointSetting, directSocket: string): Endp
       return { kind: "spawn", command: "ssh", args: ["-T", "-o", "BatchMode=yes", setting.host, ...HUB_COMMAND] };
     case "socket":
       return { kind: "socket", path: setting.path };
+    case "network": {
+      const pairing = pairingFor?.(setting);
+      if (!pairing) {
+        throw new SettingsError(`not paired with ${setting.host}:${setting.port}: enter the hub key id and a pairing code`);
+      }
+      return { kind: "noise", host: setting.host, port: setting.port, hubKey: pairing.hubKey, client: setting.client, token: pairing.token };
+    }
   }
 }
