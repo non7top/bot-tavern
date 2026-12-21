@@ -252,6 +252,26 @@ describe("agent roles", () => {
     expect(rolesTransport.to("beta")[1]).not.toContain("Room members:");
   });
 
+  it("tells the others about a join or a leave with their next message, and wakes nobody for it", async () => {
+    await rolesHub.sendUserMessage(ROOM, "one");
+    sessions = [...sessions, { ...session("gamma", 12), agent: "opencode" }];
+    await rolesHub.refresh();
+    expect(rolesTransport.to("alpha")).toHaveLength(1);
+
+    await rolesHub.sendUserMessage(ROOM, "two");
+    expect(rolesTransport.to("alpha")[1]).toContain("[Room update] @gamma joined the room (opencode: Security.).");
+    expect(rolesTransport.to("beta")[1]).toContain("@gamma joined");
+    const intro = rolesTransport.to("gamma")[0] ?? "";
+    expect(intro).toContain("- @gamma (you), opencode: Security.");
+    expect(intro).not.toContain("[Room update]");
+
+    sessions = sessions.filter((s) => s.name !== "beta");
+    await rolesHub.refresh();
+    await rolesHub.sendUserMessage(ROOM, "three");
+    expect(rolesTransport.to("alpha")[2]).toContain("[Room update] @beta left the room.");
+    expect(rolesTransport.to("alpha")[2]).not.toContain("@gamma joined");
+  });
+
   it("rejects an empty agent label", () => {
     expect(() => rolesHub.setAgentRole(" ", "x")).toThrow("agent must not be empty");
   });

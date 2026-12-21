@@ -9,6 +9,8 @@ export const RULES = [
   "- When you and your peers agree, send a summary marked [CONSENSUS] with @user. If you need a decision from the human, ask with @user.",
 ].join("\n");
 
+const MAX_PENDING_NOTES = 20;
+
 /** Who is in the room and what each one is for, so an agent can tell whether a question is its to answer. */
 export function formatRoster(self: PeerInfo, members: readonly PeerInfo[]): string {
   const lines = members.map((member) => {
@@ -28,9 +30,21 @@ export class PreludeTransport implements Transport {
     private readonly roster: (peer: PeerInfo) => readonly PeerInfo[] = () => [],
   ) {}
 
+  /** Room changes a session has not heard about yet; they ride on its next delivery instead of waking it. */
+  private readonly pending = new Map<string, string[]>();
+
+  /** Queues a one-line room update for a session. A session not yet introduced gets the current roster instead. */
+  note(sessionId: string, line: string): void {
+    const lines = this.pending.get(sessionId) ?? [];
+    lines.push(line);
+    this.pending.set(sessionId, lines.slice(-MAX_PENDING_NOTES));
+  }
+
   async send(peer: PeerInfo, text: string): Promise<void> {
+    const notes = this.pending.get(peer.sessionId) ?? [];
+    this.pending.delete(peer.sessionId);
     if (this.introduced.has(peer.sessionId)) {
-      await this.inner.send(peer, text);
+      await this.inner.send(peer, notes.length > 0 ? `${notes.join("\n")}\n${text}` : text);
       return;
     }
     const members = this.roster(peer);
