@@ -47,6 +47,9 @@ services:
     working_dir: /app
     init: true
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    # Wine's socket call fails with ENOSYS under the default seccomp profile on the GitHub runner; no capabilities are kept.
+    security_opt: ["seccomp=unconfined", "no-new-privileges:true"]
+    cap_drop: [ALL]
     volumes:
       - .:/app
       - node_modules:/app/node_modules
