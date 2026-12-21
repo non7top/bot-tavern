@@ -48,6 +48,7 @@ async function connectOrStart(options: AttachOptions): Promise<net.Socket> {
 /** Pipes stdio to the hub's local socket, so a spawned `bot-tavern-hub attach` (wsl.exe, ssh) is a JSON-RPC pipe. */
 export async function attach(options: AttachOptions): Promise<void> {
   const socket = await connectOrStart(options);
+  options.output.once("error", () => socket.destroy());
   options.input.pipe(socket);
   socket.pipe(options.output, { end: false });
   await new Promise<void>((resolve) => {

@@ -1,0 +1,21 @@
+appId: io.github.non7top.bot-tavern
+productName: bot-tavern
+directories:
+  output: release
+# Everything the app needs is bundled into out/, so no node_modules ship.
+files:
+  - out/**
+  - package.json
+win:
+  target:
+    - nsis
+    - portable
+  # Editing the exe resources needs Wine on Linux; the build runs on Linux without it.
+  signAndEditExecutable: false
+nsis:
+  artifactName: bot-tavern-${version}-setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+portable:
+  artifactName: bot-tavern-${version}-portable.${ext}

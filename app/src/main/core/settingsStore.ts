@@ -8,20 +8,20 @@ export interface Loaded {
   problem: string | null;
 }
 
-export function loadSettings(file: string): Loaded {
+export function loadSettings(file: string, defaults: Settings = DEFAULT_SETTINGS): Loaded {
   let text: string;
   try {
     text = fs.readFileSync(file, "utf-8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { settings: DEFAULT_SETTINGS, problem: null };
+      return { settings: defaults, problem: null };
     }
-    return { settings: DEFAULT_SETTINGS, problem: `cannot read ${file}: ${(error as Error).message}` };
+    return { settings: defaults, problem: `cannot read ${file}: ${(error as Error).message}` };
   }
   try {
     return { settings: parseSettings(JSON.parse(text)), problem: null };
   } catch (error) {
-    return { settings: DEFAULT_SETTINGS, problem: `${file}: ${(error as Error).message}` };
+    return { settings: defaults, problem: `${file}: ${(error as Error).message}` };
   }
 }
 

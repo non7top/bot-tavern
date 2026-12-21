@@ -1,0 +1,26 @@
+FROM node:26-bookworm
+
+LABEL local.repo="bot-tavern" local.purpose="builds the Windows installer; the NSIS uninstaller step needs Wine" local.lifecycle="cache"
+
+ARG UID=1000
+ARG GID=1000
+
+# Wine runs 32-bit NSIS stubs, so the i386 packages are needed too.
+RUN rm -rf /var/lib/apt/lists/* \
+    && dpkg --add-architecture i386 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends wine wine64 wine32 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /cache/home /cache/npm /app/node_modules \
+    && chown -R ${UID}:${GID} /cache /app/node_modules
+
+ENV HOME=/cache/home \
+    npm_config_cache=/cache/npm \
+    ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
+    ELECTRON_CACHE=/cache/npm/electron \
+    ELECTRON_BUILDER_CACHE=/cache/npm/electron-builder \
+    WINEPREFIX=/cache/npm/wine \
+    WINEDEBUG=-all
+
+WORKDIR /app

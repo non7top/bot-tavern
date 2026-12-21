@@ -20,6 +20,11 @@ describe("settings file", () => {
     expect(loadSettings(file)).toEqual({ settings: DEFAULT_SETTINGS, problem: null });
   });
 
+  it("uses the defaults it is given, for a first start on Windows", () => {
+    const windows = { endpoint: { kind: "wsl" } } as const;
+    expect(loadSettings(file, windows)).toEqual({ settings: windows, problem: null });
+  });
+
   it("round-trips a saved value with owner-only permissions", () => {
     saveSettings(file, { endpoint: { kind: "ssh", host: "build-host" } });
     expect(loadSettings(file).settings.endpoint).toEqual({ kind: "ssh", host: "build-host" });

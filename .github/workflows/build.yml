@@ -28,3 +28,27 @@ jobs:
 
       - name: Lint, type check and test
         run: make check
+
+  # The same steps the release runs, so a change that breaks the npx package or the Windows build fails here.
+  package:
+    runs-on: ubuntu-latest
+    env:
+      RUN_FLAGS: -T
+      VERSION: 0.0.0-ci
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build container images
+        run: make image image-win
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Pack the hub for npx
+        run: make pack-hub VERSION="$VERSION"
+
+      - name: Run the packed hub through npx
+        run: make smoke-hub VERSION="$VERSION"
+
+      - name: Build the Windows installer and portable exe
+        run: make pack-app VERSION="$VERSION"

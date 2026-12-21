@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, parseSettings, SettingsError, toEndpoint } from "./settings.js";
+import { DEFAULT_SETTINGS, defaultSettings, parseSettings, SettingsError, toEndpoint } from "./settings.js";
 
 const SOCK = "/run/user/1000/bot-tavern/hub.sock";
 
@@ -33,22 +33,30 @@ describe("parseSettings", () => {
   });
 });
 
+describe("defaultSettings", () => {
+  it("points a Windows app at WSL, because the hub does not run on Windows", () => {
+    expect(defaultSettings("win32")).toEqual({ endpoint: { kind: "wsl" } });
+    expect(defaultSettings("linux")).toEqual(DEFAULT_SETTINGS);
+    expect(defaultSettings("darwin")).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
 describe("toEndpoint", () => {
-  it("spawns attach where the hub runs", () => {
-    expect(toEndpoint({ kind: "local" }, SOCK)).toEqual({ kind: "spawn", command: "bot-tavern-hub", args: ["attach"] });
+  it("spawns attach where the hub runs, fetching the hub with npx", () => {
+    expect(toEndpoint({ kind: "local" }, SOCK)).toEqual({ kind: "spawn", command: "npx", args: ["--yes", "bot-tavern-hub", "attach"] });
     expect(toEndpoint({ kind: "wsl", distro: "Debian" }, SOCK)).toEqual({
       kind: "spawn",
       command: "wsl.exe",
-      args: ["-d", "Debian", "-e", "bot-tavern-hub", "attach"],
+      args: ["-d", "Debian", "-e", "npx", "--yes", "bot-tavern-hub", "attach"],
     });
-    expect(toEndpoint({ kind: "wsl" }, SOCK)).toMatchObject({ args: ["-e", "bot-tavern-hub", "attach"] });
+    expect(toEndpoint({ kind: "wsl" }, SOCK)).toMatchObject({ args: ["-e", "npx", "--yes", "bot-tavern-hub", "attach"] });
   });
 
   it("runs ssh without a terminal or a password prompt", () => {
     expect(toEndpoint({ kind: "ssh", host: "build-host" }, SOCK)).toEqual({
       kind: "spawn",
       command: "ssh",
-      args: ["-T", "-o", "BatchMode=yes", "build-host", "bot-tavern-hub", "attach"],
+      args: ["-T", "-o", "BatchMode=yes", "build-host", "npx", "--yes", "bot-tavern-hub", "attach"],
     });
   });
 

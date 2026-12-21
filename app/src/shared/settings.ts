@@ -13,6 +13,13 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { endpoint: { kind: "local" } };
 
+/** The hub only runs on Linux and macOS, so a Windows app starts out pointed at WSL. */
+export function defaultSettings(platform: string): Settings {
+  return platform === "win32" ? { endpoint: { kind: "wsl" } } : DEFAULT_SETTINGS;
+}
+
+const HUB_COMMAND = ["npx", "--yes", "bot-tavern-hub", "attach"];
+
 export class SettingsError extends Error {}
 
 // No leading dash, so a value can never be read as an option by ssh or wsl.exe.
@@ -60,15 +67,15 @@ export function toEndpoint(setting: EndpointSetting, directSocket: string): Endp
     case "direct":
       return { kind: "socket", path: directSocket };
     case "local":
-      return { kind: "spawn", command: "bot-tavern-hub", args: ["attach"] };
+      return { kind: "spawn", command: "npx", args: HUB_COMMAND.slice(1) };
     case "wsl":
       return {
         kind: "spawn",
         command: "wsl.exe",
-        args: [...(setting.distro ? ["-d", setting.distro] : []), "-e", "bot-tavern-hub", "attach"],
+        args: [...(setting.distro ? ["-d", setting.distro] : []), "-e", ...HUB_COMMAND],
       };
     case "ssh":
-      return { kind: "spawn", command: "ssh", args: ["-T", "-o", "BatchMode=yes", setting.host, "bot-tavern-hub", "attach"] };
+      return { kind: "spawn", command: "ssh", args: ["-T", "-o", "BatchMode=yes", setting.host, ...HUB_COMMAND] };
     case "socket":
       return { kind: "socket", path: setting.path };
   }
