@@ -50,5 +50,14 @@ jobs:
       - name: Run the packed hub through npx
         run: make smoke-hub VERSION="$VERSION"
 
+      - name: Diagnose wine on this runner
+        shell: bash {0}
+        run: |
+          uname -r
+          docker run --rm --user "$(id -u):$(id -g)" bot-tavern-win /lib/ld-linux.so.2 --version | head -n 1
+          docker run --rm --user "$(id -u):$(id -g)" --security-opt seccomp=unconfined bot-tavern-win /lib/ld-linux.so.2 --version | head -n 1
+          docker run --rm --user "$(id -u):$(id -g)" -e WINEPREFIX=/tmp/wp -e WINEDEBUG=-all --tmpfs /tmp:exec,mode=1777 bot-tavern-win wine cmd /c echo wine-default-seccomp-ok
+          docker run --rm --user "$(id -u):$(id -g)" --security-opt seccomp=unconfined -e WINEPREFIX=/tmp/wp -e WINEDEBUG=-all --tmpfs /tmp:exec,mode=1777 bot-tavern-win wine cmd /c echo wine-unconfined-ok
+
       - name: Build the Windows installer and portable exe
         run: make pack-app VERSION="$VERSION"
