@@ -3,6 +3,7 @@ import { ClaudeClient } from "claude-chatter";
 import { ChatterTransport, scanSessions } from "./chatter.js";
 import { Hub } from "./hub.js";
 import { DEFAULT_AGENT_ROLES, loadAgentRoles, saveAgentRoles } from "./roles.js";
+import { loadRules, saveRules } from "./rules.js";
 
 export interface DaemonOptions {
   journalPath: string;
@@ -10,6 +11,8 @@ export interface DaemonOptions {
   stateDir: string;
   /** Where the per-agent default roles are kept; without it the built-in defaults apply and changes are not saved. */
   rolesPath?: string;
+  /** Where the user's own room rules are kept; without it the built-in rules apply and changes are not saved. */
+  rulesPath?: string;
   /** Reported to clients as the hub's version. */
   version?: string;
   pollMs?: number;
@@ -24,7 +27,7 @@ export interface Daemon {
 /** Registers as the peer `operator`, listens for agent messages and keeps the room list current. */
 export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const onError = options.onError ?? (() => undefined);
-  const rolesPath = options.rolesPath;
+  const { rolesPath, rulesPath } = options;
   let hub!: Hub;
   const client = new ClaudeClient({
     session_name: HUB_PEER_NAME,
@@ -46,6 +49,8 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     transport: new ChatterTransport(client),
     agentRoles: rolesPath ? loadAgentRoles(rolesPath) : { ...DEFAULT_AGENT_ROLES },
     saveAgentRoles: rolesPath ? (roles) => saveAgentRoles(rolesPath, roles) : undefined,
+    rules: rulesPath ? loadRules(rulesPath) : null,
+    saveRules: rulesPath ? (rules) => saveRules(rulesPath, rules) : undefined,
   });
 
   client.register_session_descriptor(HUB_PEER_NAME, "bg");

@@ -1,7 +1,7 @@
 import type { PeerInfo } from "@bot-tavern/protocol";
 import type { Transport } from "@bot-tavern/hub-core";
 
-export const RULES = [
+export const DEFAULT_RULES = [
   "You are in a group chat room with other agents and a human (user), coordinated by the peer named operator.",
   'Every message in the room reaches you as "[From: <sender> -> @<target>] text", whoever it is for. The target only stresses who should answer: @all is everyone, @<handle> is that peer in particular, @user is the human. A message from user is an ordinary request.',
   "- Decide for yourself whether a message needs your input. Answer when it is addressed to you, or when you can add something the others would miss; otherwise stay quiet.",
@@ -29,6 +29,7 @@ export class PreludeTransport implements Transport {
   constructor(
     private readonly inner: Transport,
     private readonly roster: (peer: PeerInfo) => readonly PeerInfo[] = () => [],
+    private readonly rules: () => string = () => DEFAULT_RULES,
   ) {}
 
   /** Room changes a session has not heard about yet; they ride on its next delivery instead of waking it. */
@@ -51,8 +52,13 @@ export class PreludeTransport implements Transport {
     const members = this.roster(peer);
     const roster = members.length > 0 ? `\n${formatRoster(peer, members)}` : "";
     const role = peer.rolePrompt ? `\nYour role: ${peer.rolePrompt}` : "";
-    await this.inner.send(peer, `${RULES}${roster}${role}\n\n${text}`);
+    await this.inner.send(peer, `${this.rules()}${roster}${role}\n\n${text}`);
     this.introduced.add(peer.sessionId);
+  }
+
+  /** Every session hears the rules again with its next delivery, after they changed. */
+  forgetAll(): void {
+    this.introduced.clear();
   }
 
   /** The next delivery to this session repeats the rules, for example after its role prompt changed. */

@@ -2,7 +2,9 @@ import type { PeerInfo } from "@bot-tavern/protocol";
 import type { Transport } from "@bot-tavern/hub-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hub, type HubEvent } from "./hub.js";
+import { DEFAULT_RULES } from "./prelude.js";
 import type { ScannedSession } from "./registry.js";
+import { MAX_RULES_LENGTH } from "./rules.js";
 
 class FakeTransport implements Transport {
   sent: { to: string; text: string }[] = [];
@@ -274,5 +276,84 @@ describe("agent roles", () => {
 
   it("rejects an empty agent label", () => {
     expect(() => rolesHub.setAgentRole(" ", "x")).toThrow("agent must not be empty");
+  });
+});
+
+describe("room rules", () => {
+  let saved: (string | null)[];
+  let rulesHub: Hub;
+  let rulesTransport: FakeTransport;
+
+  const build = async (rules: string | null = null, saveRules: (rules: string | null) => void = (r) => void saved.push(r)) => {
+    rulesTransport = new FakeTransport();
+    rulesHub = new Hub({
+      journalPath: ":memory:",
+      selfPid: SELF,
+      scan: () => [session("alpha", 10)],
+      transport: rulesTransport,
+      parentOf: () => null,
+      rules,
+      saveRules,
+    });
+    await rulesHub.refresh();
+  };
+
+  beforeEach(async () => {
+    saved = [];
+    await build();
+  });
+
+  afterEach(() => rulesHub.close());
+
+  it("starts with the built-in rules and says so", () => {
+    expect(rulesHub.getRules()).toEqual({ rules: DEFAULT_RULES, defaultRules: DEFAULT_RULES, custom: false });
+  });
+
+  it("starts with the saved custom rules when there are some", async () => {
+    rulesHub.close();
+    await build("Be brief.");
+    expect(rulesHub.getRules()).toEqual({ rules: "Be brief.", defaultRules: DEFAULT_RULES, custom: true });
+  });
+
+  it("saves new rules, and every session hears them again with its next delivery", async () => {
+    await rulesHub.sendUserMessage(ROOM, "one");
+    expect(rulesTransport.to("alpha")[0]).toContain(DEFAULT_RULES);
+    expect(rulesHub.setRules("  Be brief.\nNo emoji.  ")).toEqual({ rules: "Be brief.\nNo emoji.", defaultRules: DEFAULT_RULES, custom: true });
+    expect(saved).toEqual(["Be brief.\nNo emoji."]);
+    await rulesHub.sendUserMessage(ROOM, "two");
+    expect(rulesTransport.to("alpha")[1]).toContain("Be brief.\nNo emoji.");
+    expect(rulesTransport.to("alpha")[1]).not.toContain(DEFAULT_RULES);
+    await rulesHub.sendUserMessage(ROOM, "three");
+    expect(rulesTransport.to("alpha")[2]).not.toContain("Be brief.");
+  });
+
+  it("resets to the built-in rules and removes the saved copy", async () => {
+    rulesHub.setRules("Be brief.");
+    expect(rulesHub.resetRules()).toEqual({ rules: DEFAULT_RULES, defaultRules: DEFAULT_RULES, custom: false });
+    expect(saved).toEqual(["Be brief.", null]);
+    await rulesHub.sendUserMessage(ROOM, "one");
+    expect(rulesTransport.to("alpha")[0]).toContain(DEFAULT_RULES);
+  });
+
+  it("keeps no copy when the text equals the built-in rules, so it follows later changes to them", () => {
+    expect(rulesHub.setRules(`${DEFAULT_RULES}\n`).custom).toBe(false);
+    expect(saved).toEqual([null]);
+  });
+
+  it("refuses empty or oversized rules and leaves the current ones alone", () => {
+    rulesHub.setRules("Be brief.");
+    expect(() => rulesHub.setRules("  \n ")).toThrow("must not be empty");
+    expect(() => rulesHub.setRules("x".repeat(MAX_RULES_LENGTH + 1))).toThrow("limited to");
+    expect(rulesHub.getRules().rules).toBe("Be brief.");
+    expect(saved).toEqual(["Be brief."]);
+  });
+
+  it("keeps the old rules when saving fails", async () => {
+    rulesHub.close();
+    await build(null, () => {
+      throw new Error("disk full");
+    });
+    expect(() => rulesHub.setRules("Be brief.")).toThrow("disk full");
+    expect(rulesHub.getRules().custom).toBe(false);
   });
 });

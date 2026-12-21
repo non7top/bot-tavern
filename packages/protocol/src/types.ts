@@ -36,6 +36,13 @@ export interface PeerInfo {
 /** Default role text per agent label. */
 export type AgentRoles = Record<string, string>;
 
+/** The room rules every agent is given before its first message; `custom` is false while the built-in text is in use. */
+export interface RulesInfo {
+  rules: string;
+  defaultRules: string;
+  custom: boolean;
+}
+
 export interface Room {
   id: string;
   title: string;

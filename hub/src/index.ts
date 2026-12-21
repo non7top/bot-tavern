@@ -9,6 +9,7 @@ export * from "./paths.js";
 export * from "./prelude.js";
 export * from "./registry.js";
 export * from "./roles.js";
+export * from "./rules.js";
 export * from "./sender.js";
 export * from "./server.js";
 export * from "./version.js";
