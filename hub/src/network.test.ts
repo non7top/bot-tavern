@@ -13,7 +13,7 @@ import type { ScannedSession } from "./registry.js";
 import { HubServer } from "./server.js";
 
 const ROOM = "/work/project";
-const sessions: ScannedSession[] = [{ name: "alpha", pid: 10, sessionId: "id-10", cwd: ROOM, projectPath: null, status: "idle" }];
+const sessions: ScannedSession[] = [{ name: "alpha", pid: 10, sessionId: "id-10", cwd: ROOM, projectPath: null, agent: "claude", status: "idle" }];
 
 class Recorder implements Transport {
   sent: string[] = [];

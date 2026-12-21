@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { assignHandles, type PeerInfo, type PeerStatus } from "@bot-tavern/protocol";
+import { type AgentRoles, assignHandles, type PeerInfo, type PeerStatus } from "@bot-tavern/protocol";
 import { RoomState } from "@bot-tavern/hub-core";
 
 export interface ScannedSession {
@@ -10,6 +10,8 @@ export interface ScannedSession {
   cwd: string;
   /** Set by agents whose process cwd differs from the project they work in. */
   projectPath: string | null;
+  /** The descriptor's agent label; `unknown` when it has none. */
+  agent: string;
   status: string;
 }
 
@@ -22,6 +24,8 @@ export interface RegistryOptions {
   selfPid: number;
   maxAutoTurns?: number;
   realpath?: (p: string) => string;
+  /** Role text a session gets when none was set for it, by agent label. */
+  agentRoles?: AgentRoles;
 }
 
 interface Prefs {
@@ -49,9 +53,35 @@ export class Registry {
   private readonly prefs = new Map<string, Prefs>();
   private readonly responders = new Map<string, string>();
   private readonly realpath: (p: string) => string;
+  private roles: AgentRoles;
 
   constructor(private readonly options: RegistryOptions) {
     this.realpath = options.realpath ?? lenientRealpath;
+    this.roles = { ...options.agentRoles };
+  }
+
+  agentRoles(): AgentRoles {
+    return { ...this.roles };
+  }
+
+  /** Changes the default role for an agent label and refreshes every live peer that has no role of its own. */
+  setAgentRole(agent: string, rolePrompt: string): PeerInfo[] {
+    this.roles[agent] = rolePrompt;
+    const changed: PeerInfo[] = [];
+    for (const room of this.rooms.values()) {
+      for (const peer of room.peers.values()) {
+        if (peer.agent === agent && !this.prefsOf(peer.sessionId).rolePrompt) {
+          peer.rolePrompt = rolePrompt;
+          changed.push(peer);
+        }
+      }
+    }
+    return changed;
+  }
+
+  /** The peer's own role if one was set for it, else the default for its agent. */
+  private roleOf(sessionId: string, agent: string): string {
+    return this.prefsOf(sessionId).rolePrompt || this.roles[agent] || "";
   }
 
   sync(scanned: readonly ScannedSession[]): RegistryChange[] {
@@ -119,8 +149,8 @@ export class Registry {
 
   setRolePrompt(room: RoomState, handle: string, rolePrompt: string): PeerInfo {
     const peer = this.mustPeer(room, handle);
-    peer.rolePrompt = rolePrompt;
     this.prefsOf(peer.sessionId).rolePrompt = rolePrompt;
+    peer.rolePrompt = this.roleOf(peer.sessionId, peer.agent);
     return peer;
   }
 
@@ -150,9 +180,10 @@ export class Registry {
         sessionId: session.key,
         pid: session.pid,
         cwd: session.cwd,
+        agent: session.agent,
         status: statusOf(session.status),
         muted: prefs.muted,
-        rolePrompt: prefs.rolePrompt,
+        rolePrompt: this.roleOf(session.key, session.agent),
       };
       next.set(handle, peer);
       const old = before.get(session.key);

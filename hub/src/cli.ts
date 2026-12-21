@@ -60,6 +60,7 @@ async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
   const daemon = await startDaemon({
     journalPath: paths.journalPath,
     stateDir: paths.stateDir,
+    rolesPath: paths.rolesPath,
     onError: (error) => console.error("refresh failed:", error),
   });
   const server = new HubServer(daemon.hub);

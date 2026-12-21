@@ -72,6 +72,8 @@ const handlers: Handlers = {
     room: hub.setDefaultResponder(str(p, "roomId"), p.handle === null ? null : str(p, "handle")),
   }),
   set_role_prompt: (hub, p) => ({ room: hub.setRolePrompt(str(p, "roomId"), str(p, "handle"), str(p, "rolePrompt")) }),
+  list_agent_roles: (hub) => ({ roles: hub.listAgentRoles() }),
+  set_agent_role: (hub, p) => ({ roles: hub.setAgentRole(str(p, "agent"), str(p, "rolePrompt")) }),
   resolve_message: async (hub, p) => {
     const action = str(p, "action");
     if (!ACTIONS.includes(action)) {

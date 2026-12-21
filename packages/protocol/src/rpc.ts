@@ -1,4 +1,4 @@
-import type { ChatMessage, PeerStatus, Room } from "./types.js";
+import type { AgentRoles, ChatMessage, PeerStatus, Room } from "./types.js";
 
 export type MessageAction = "release" | "archive" | "assign";
 
@@ -12,6 +12,8 @@ export interface CommandMap {
   mute_peer: { params: { roomId: string; handle: string; muted: boolean }; result: { room: Room } };
   set_default_responder: { params: { roomId: string; handle: string | null }; result: { room: Room } };
   set_role_prompt: { params: { roomId: string; handle: string; rolePrompt: string }; result: { room: Room } };
+  list_agent_roles: { params: Record<string, never>; result: { roles: AgentRoles } };
+  set_agent_role: { params: { agent: string; rolePrompt: string }; result: { roles: AgentRoles } };
   resolve_message: {
     params: { messageId: string; action: MessageAction; roomId?: string; handle?: string };
     result: { message: ChatMessage };
@@ -31,6 +33,8 @@ export const COMMAND_NAMES = [
   "mute_peer",
   "set_default_responder",
   "set_role_prompt",
+  "list_agent_roles",
+  "set_agent_role",
   "resolve_message",
 ] as const satisfies readonly CommandName[];
 

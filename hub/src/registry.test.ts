@@ -7,6 +7,7 @@ const session = (name: string, pid: number, over: Partial<ScannedSession> = {}):
   sessionId: `id-${pid}`,
   cwd: "/work/project",
   projectPath: null,
+  agent: "claude",
   status: "idle",
   ...over,
 });
@@ -117,5 +118,47 @@ describe("peer settings", () => {
       throw new Error("room missing");
     }
     expect(() => reg.setMuted(room, "nobody", true)).toThrow("no peer @nobody");
+  });
+});
+
+describe("roles", () => {
+  const withRoles = () => new Registry({ selfPid: 1, realpath: (p) => p, agentRoles: { claude: "Code.", opencode: "Security." } });
+  const peerOf = (reg: Registry, handle: string) => reg.rooms.get("/work/project")?.peers.get(handle);
+
+  it("gives a peer the default role of its agent label and none to an unlabelled one", () => {
+    const reg = withRoles();
+    reg.sync([session("alpha", 10), session("beta", 11, { agent: "opencode" }), session("gamma", 12, { agent: "unknown" })]);
+    expect(peerOf(reg, "alpha")).toMatchObject({ agent: "claude", rolePrompt: "Code." });
+    expect(peerOf(reg, "beta")).toMatchObject({ agent: "opencode", rolePrompt: "Security." });
+    expect(peerOf(reg, "gamma")).toMatchObject({ agent: "unknown", rolePrompt: "" });
+  });
+
+  it("lets a role set for one session win, and falls back to the default when it is cleared", () => {
+    const reg = withRoles();
+    reg.sync([session("alpha", 10)]);
+    const room = reg.rooms.get("/work/project");
+    if (!room) {
+      throw new Error("room missing");
+    }
+    expect(reg.setRolePrompt(room, "alpha", "Only reviews.").rolePrompt).toBe("Only reviews.");
+    reg.sync([session("alpha", 10)]);
+    expect(peerOf(reg, "alpha")?.rolePrompt).toBe("Only reviews.");
+    expect(reg.setRolePrompt(room, "alpha", "").rolePrompt).toBe("Code.");
+  });
+
+  it("applies a changed agent default to live peers that have no role of their own", () => {
+    const reg = withRoles();
+    reg.sync([session("alpha", 10), session("beta", 11)]);
+    const room = reg.rooms.get("/work/project");
+    if (!room) {
+      throw new Error("room missing");
+    }
+    reg.setRolePrompt(room, "beta", "Mine.");
+    const changed = reg.setAgentRole("claude", "Architecture.");
+    expect(changed.map((p) => p.handle)).toEqual(["alpha"]);
+    expect(peerOf(reg, "alpha")?.rolePrompt).toBe("Architecture.");
+    expect(peerOf(reg, "beta")?.rolePrompt).toBe("Mine.");
+    reg.sync([session("alpha", 10), session("beta", 11)]);
+    expect(peerOf(reg, "alpha")?.rolePrompt).toBe("Architecture.");
   });
 });

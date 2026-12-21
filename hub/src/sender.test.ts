@@ -8,6 +8,7 @@ const session = (name: string, pid: number): ScannedSession => ({
   sessionId: `id-${pid}`,
   cwd: "/work/project",
   projectPath: null,
+  agent: "claude",
   status: "idle",
 });
 
