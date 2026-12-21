@@ -4,9 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { clientKeyId, createIdentity } from "@bot-tavern/secure";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HubClient } from "./client.js";
-import { pairWithHub } from "./pairing.js";
+import { pinHub } from "./pairing.js";
 
 const run = promisify(execFile);
 
@@ -55,7 +56,7 @@ describe("against the real hub", () => {
     expect(snapshots.length).toBeGreaterThan(0);
   }, 60000);
 
-  it("pairs over the encrypted network port, talks to the hub, and is cut off by a revoke", async () => {
+  it("is refused until its key is allowed, then talks to the hub over the encrypted port, and is cut off by a revoke", async () => {
     const socket = path.join(home, "run", "hub.sock");
     const common = ["--socket", socket, "--state-dir", stateDir];
     const env = { ...process.env, HOME: home };
@@ -74,23 +75,32 @@ describe("against the real hub", () => {
     const port = Number(/listening on 127\.0\.0\.1:(\d+)/.exec(log)?.[1]);
     const keyId = /key id ([0-9A-Z-]+)/.exec(log)?.[1] ?? "";
 
-    const printed = (await run(process.execPath, [HUB_CLI, "pair", "laptop", ...common], { env })).stdout;
-    expect(printed).toContain(`hub key id: ${keyId}`);
-    const code = /pairing code for laptop: ([0-9A-Z-]+)/.exec(printed)?.[1] ?? "";
     expect((await run(process.execPath, [HUB_CLI, "id", ...common], { env })).stdout.trim()).toBe(keyId);
 
-    const pairing = await pairWithHub({ host: "127.0.0.1", port, keyId, client: "laptop", code });
-    client = new HubClient({
-      endpoint: { kind: "noise", host: "127.0.0.1", port, client: "laptop", ...pairing },
-      reconnect: false,
-      requestTimeoutMs: 20000,
-    });
+    const hubKey = await pinHub({ host: "127.0.0.1", port, keyId });
+    const { identity } = createIdentity();
+    const appId = clientKeyId(identity.publicKey);
+    const endpoint = { kind: "noise" as const, host: "127.0.0.1", port, hubKey, identity, name: "laptop" };
+
+    const refused = new HubClient({ endpoint, reconnect: false, requestTimeoutMs: 20000 });
+    await expect(refused.start()).rejects.toThrow();
+    await refused.stop();
+    const waitedFor = Date.now();
+    while (!log.includes(`bot-tavern-hub allow ${appId}`)) {
+      if (Date.now() - waitedFor > 10000) {
+        throw new Error(`the hub did not log the unknown app: ${log}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    await run(process.execPath, [HUB_CLI, "allow", appId, "laptop", ...common], { env });
+    client = new HubClient({ endpoint, reconnect: false, requestTimeoutMs: 20000 });
     await client.start();
     expect(client.hubName).toBe("operator");
     expect(await client.call("list_rooms", {})).toEqual({ rooms: [] });
 
-    expect((await run(process.execPath, [HUB_CLI, "clients", ...common], { env })).stdout).toContain("laptop");
-    await run(process.execPath, [HUB_CLI, "revoke", "laptop", ...common], { env });
+    expect((await run(process.execPath, [HUB_CLI, "clients", ...common], { env })).stdout).toContain(appId);
+    await run(process.execPath, [HUB_CLI, "revoke", appId, ...common], { env });
     const dropped = Date.now();
     while (client.state === "connected") {
       if (Date.now() - dropped > 10000) {

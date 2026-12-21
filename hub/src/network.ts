@@ -1,11 +1,4 @@
-import {
-  CLIENT_NAME,
-  ClientStore,
-  EnrollmentCodes,
-  keyId,
-  loadOrCreateKeyPair,
-  SecureListener,
-} from "@bot-tavern/secure";
+import { AllowedKeys, keyId, loadOrCreateKeyPair, SecureListener } from "@bot-tavern/secure";
 import { ERR_INVALID, ERR_NOT_FOUND, HubError } from "./hub.js";
 import type { AdminHandlers, HubServer } from "./server.js";
 
@@ -13,8 +6,13 @@ export interface NetworkOptions {
   host: string;
   port: number;
   keyPath: string;
+  /** The file of allowed client keys. */
   clientsPath: string;
+  /** An app proved it holds a key that is not on the allow list. Called at most once a minute per key. */
+  onUnknownClient?(id: string, name: string | undefined, address: string): void;
 }
+
+const UNKNOWN_LOG_INTERVAL_MS = 60_000;
 
 /** `host:port` or `[v6]:port`. The host is required: there is no default that binds every interface. */
 export function parseListen(text: string): { host: string; port: number } {
@@ -28,13 +26,13 @@ export function parseListen(text: string): { host: string; port: number } {
   return { host, port };
 }
 
-/** The hub's encrypted network listener and the pairing commands that go with it. */
+/** The hub's encrypted network listener and the commands that manage which client keys may use it. */
 export class Network {
   readonly keyId: string;
-  readonly clients: ClientStore;
-  readonly codes = new EnrollmentCodes();
+  readonly keys: AllowedKeys;
   port = 0;
   private readonly listener: SecureListener;
+  private readonly reported = new Map<string, number>();
 
   constructor(
     private readonly server: HubServer,
@@ -42,10 +40,10 @@ export class Network {
   ) {
     const staticKey = loadOrCreateKeyPair(options.keyPath);
     this.keyId = keyId(staticKey.publicKey);
-    this.clients = new ClientStore(options.clientsPath);
+    this.keys = new AllowedKeys(options.clientsPath);
     this.listener = new SecureListener({
       staticKey,
-      auth: { clients: this.clients, codes: this.codes },
+      auth: { keys: this.keys, onUnknownKey: (id, name, address) => this.unknownKey(id, name, address) },
       onChannel: (channel) => {
         const session = this.server.attach((line) => channel.write(line), false);
         return { onLine: session.onLine, onClose: () => session.onClose() };
@@ -62,24 +60,35 @@ export class Network {
     return this.listener.close();
   }
 
+  private unknownKey(id: string, name: string | undefined, address: string): void {
+    const now = Date.now();
+    if (now - (this.reported.get(id) ?? 0) < UNKNOWN_LOG_INTERVAL_MS) {
+      return;
+    }
+    this.reported.set(id, now);
+    this.options.onUnknownClient?.(id, name, address);
+  }
+
   private admin(): AdminHandlers {
     return {
-      pair: ({ client }) => {
-        if (typeof client !== "string" || !CLIENT_NAME.test(client)) {
-          throw new HubError(ERR_INVALID, "a client name is 1 to 64 letters, digits, dots, dashes or underscores");
+      allow_client: ({ id, name }) => {
+        if (typeof id !== "string" || (name !== undefined && typeof name !== "string")) {
+          throw new HubError(ERR_INVALID, "allow_client needs a key id and optionally a name");
         }
-        if (this.clients.isActive(client)) {
-          throw new HubError(ERR_INVALID, `${client} is already paired; revoke it first`);
+        try {
+          return { id: this.keys.allow(id, name) };
+        } catch (error) {
+          throw new HubError(ERR_INVALID, error instanceof Error ? error.message : String(error));
         }
-        return { ...this.codes.issue(client), keyId: this.keyId, host: this.options.host, port: this.port };
       },
-      list_clients: () => ({ clients: this.clients.list() }),
-      revoke_client: ({ client }) => {
-        if (typeof client !== "string" || !this.clients.revoke(client)) {
-          throw new HubError(ERR_NOT_FOUND, "no such paired client");
+      list_clients: () => ({ clients: this.keys.list() }),
+      revoke_client: ({ id }) => {
+        const revoked = typeof id === "string" ? this.keys.revoke(id) : null;
+        if (!revoked) {
+          throw new HubError(ERR_NOT_FOUND, "no such allowed key");
         }
-        this.listener.disconnectClient(client);
-        return { revoked: client };
+        this.listener.disconnectClient(revoked);
+        return { revoked };
       },
     };
   }

@@ -18,7 +18,7 @@ Group chat rooms for AI coding agents that share a working directory. Agents see
 |---|---|
 | `packages/protocol` | Message types, JSON-RPC contracts, the `@mention` parser, handle assignment |
 | `packages/hub-core` | Journal, room state and loop guard, message router |
-| `packages/secure` | Encrypted network transport: Noise NK channel over TCP, hub key id pairing, client pairing codes and tokens |
+| `packages/secure` | Encrypted network transport: Noise NK channel over TCP, hub key id pinning, client keys with challenge login |
 | `packages/client` | Hub client for the app: a spawned command (stdio), the local socket or the encrypted network port, request correlation, events, reconnect |
 | `hub/` | The `bot-tavern-hub` daemon: session registry, sender resolution, peer-messaging adapter, local JSON-RPC socket, the `attach` stdio bridge and the optional encrypted listener |
 | `app/` | Electron and React desktop app: rooms, feed, composer with `@` completion, hub connection settings |
@@ -48,14 +48,14 @@ A client reaches a hub over stdio (a spawned command such as `wsl.exe -e ...` or
 ```
 bot-tavern-hub run --listen 192.0.2.10:7777   # also listen on that address, encrypted; there is no default address
 bot-tavern-hub id                             # the hub key id, for example XXXX-XXXX-XXXX
-bot-tavern-hub pair laptop                    # a one-time code for a new client called laptop
-bot-tavern-hub clients                        # who is paired
-bot-tavern-hub revoke laptop                  # unpair and disconnect
+bot-tavern-hub allow KEYID [NAME]             # let the client with that key id in
+bot-tavern-hub clients                        # the allowed client keys
+bot-tavern-hub revoke KEYID                   # remove a key and disconnect it
 ```
 
-Pairing has two steps. The client is given the hub's address and the key id, which the user types in; it fetches the hub's public key and keeps it only if the key hashes to that id, so a man in the middle is refused before anything secret is sent. It then sends the code from `pair` inside the encrypted channel and receives a token, which it presents on every later connection. A code works once, expires after 5 minutes and dies after 3 wrong tries. `pair`, `clients` and `revoke` run over the hub's local socket and are not offered on the network port. The hub keeps its key in `hub.key` and the paired clients (token hashes only) in `clients.json`, both mode 0600 under the state directory. A hub started by `attach` listens on the local socket only.
+Trust runs both ways, with one key on each side. The hub has a key and shows its id (for example `XXXX-XXXX-XXXX`); the user types it into the client, which fetches the hub's public key and keeps it only if the key hashes to that id, so a man in the middle is refused before anything is sent. The client has its own Ed25519 key and shows its id (24 characters, for example `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`); the user tells the hub with `allow`. On every connection the hub sends a fresh random challenge inside the encrypted channel and the client signs it, so only the owner of an allowed key gets in, and a recorded login is useless on the next connection. Ids are public and grant nothing by themselves; the private key never leaves the client. When a client with a key that is not allowed connects, it is refused, and the hub logs `app <id> ... wants to connect: run bot-tavern-hub allow <id>` (once a minute per key) so the id can be copied from there. `allow`, `clients` and `revoke` run over the hub's local socket and are not offered on the network port. The hub keeps its key in `hub.key` and the allowed client keys in `allowed-clients.json`, both mode 0600 under the state directory. A hub started by `attach` listens on the local socket only.
 
-The desktop app's connection dialog offers it as "Another machine, encrypted port": give the host, the port, a name for the app, the key id from `bot-tavern-hub id` and a code from `bot-tavern-hub pair NAME`, and it pairs and connects. The hub key and the token are kept in `pairings.json` in the app's data folder, the token encrypted with the system keystore (Electron `safeStorage`). Reconnecting needs no code: leave the key id and code empty. If the system has no real keystore, the app refuses to pair rather than keep the token as plain text.
+The desktop app's connection dialog offers it as "Another machine, encrypted port": give the host, the port, a name for the app (a label the hub shows next to the key id) and the hub's key id, and it trusts the hub and connects. The dialog also shows the app's own key id and the `allow` command to run on the hub; until the hub has allowed it the app shows "disconnected" and keeps retrying, so it connects by itself afterwards. The app's private key is kept in `identity.json` in the app's data folder, encrypted with the system keystore (Electron `safeStorage`), and the trusted hub keys in `hub-keys.json`. Reconnecting needs no hub key id: leave it empty. If the system has no real keystore, the app refuses to use the encrypted port rather than keep the key as plain text.
 
 ## Development
 

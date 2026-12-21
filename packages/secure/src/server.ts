@@ -1,19 +1,21 @@
 import net from "node:net";
 import { type KeyPair, NkResponder } from "noise-nk";
-import { AUTH_MAX_LINE, type AuthDeps, checkAuth, DENIED } from "./auth.js";
+import { AUTH_MAX_LINE, type AuthDeps, ServerAuth } from "./auth.js";
 import { encodeFrame, FrameSplitter } from "./frames.js";
 import { type ChannelHandlers, Link, type SecureChannel } from "./link.js";
 import { OP_HELLO, OP_KEY } from "./wire.js";
 
 export interface PeerInfo {
   address: string;
-  /** The paired client's name, from its verified credentials. */
+  /** The key id of the client, proven by its signature. */
   client: string;
+  /** The label the client gave itself; for display only. */
+  name?: string;
 }
 
 export interface SecureListenerOptions {
   staticKey: KeyPair;
-  /** Every channel must present a paired client's token, or an unspent enrollment code, as its first line. */
+  /** Every channel must prove it holds a key on the allow list before the hub hands it anything. */
   auth: AuthDeps;
   /** Called once per authenticated channel; returns the handlers for it. */
   onChannel(channel: SecureChannel, peer: PeerInfo): ChannelHandlers;
@@ -134,8 +136,9 @@ export class SecureListener {
     socket.write(encodeFrame(reply));
 
     const address = socket.remoteAddress ?? "unknown";
+    const auth = new ServerAuth(this.options.auth, address);
     let handlers: ChannelHandlers = {
-      onLine: (line) => this.authenticate(link, line, address, leavePending, (next) => {
+      onLine: (line) => this.authenticate(link, auth, line, address, leavePending, (next) => {
         handlers = next;
       }),
       onClose: () => undefined,
@@ -157,20 +160,25 @@ export class SecureListener {
 
   private authenticate(
     link: Link,
+    auth: ServerAuth,
     line: string,
     address: string,
     leavePending: () => void,
     adopt: (handlers: ChannelHandlers) => void,
   ): void {
-    const result = checkAuth(line, this.options.auth);
-    if (!result) {
-      link.endWith(DENIED);
+    const step = auth.handle(line);
+    if (step.kind === "send") {
+      link.write(step.line);
+      return;
+    }
+    if (step.kind === "refused") {
+      link.endWith(step.line);
       return;
     }
     leavePending();
     link.liftLineLimit();
-    this.clients.set(link, result.client);
-    link.write(result.reply);
-    adopt(this.options.onChannel(link, { address, client: result.client }));
+    this.clients.set(link, step.id);
+    link.write(step.reply);
+    adopt(this.options.onChannel(link, { address, client: step.id, ...(step.name ? { name: step.name } : {}) }));
   }
 }

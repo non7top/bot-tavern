@@ -69,7 +69,7 @@ export class StderrTail {
   }
 }
 
-/** What an endpoint is, for the log. Never includes the token or the hub key. */
+/** What an endpoint is, for the log. Never includes the hub key or the app's key. */
 export function describeEndpoint(endpoint: Endpoint): string {
   switch (endpoint.kind) {
     case "spawn":
@@ -77,7 +77,7 @@ export function describeEndpoint(endpoint: Endpoint): string {
     case "socket":
       return `socket ${endpoint.path}`;
     case "noise":
-      return `encrypted port ${endpoint.host}:${endpoint.port} as ${endpoint.client}`;
+      return `encrypted port ${endpoint.host}:${endpoint.port} as ${endpoint.name ?? "unnamed"}`;
   }
 }
 

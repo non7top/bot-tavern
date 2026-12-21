@@ -1,7 +1,8 @@
 import net from "node:net";
 import { matchesKeyId, NkInitiator } from "noise-nk";
-import { authLine, type Credentials, parseReply } from "./auth.js";
+import { helloLine, parseChallenge, parseReply, proofLine } from "./auth.js";
 import { encodeFrame, FrameSplitter } from "./frames.js";
+import { clientKeyId, type Identity } from "./identity.js";
 import { type ChannelHandlers, Link, type SecureChannel } from "./link.js";
 import { OP_HELLO, OP_KEY } from "./wire.js";
 
@@ -14,8 +15,8 @@ export interface Address {
 }
 
 /**
- * Pairing, step 1. The hub's public key arrives unauthenticated; it is trusted only because its id equals the one the
- * user typed. Store the returned key and pass it to `connectSecure` from then on.
+ * Trusting a hub. Its public key arrives unauthenticated; it is trusted only because its id equals the one the user
+ * typed. Store the returned key and pass it to `connectSecure` from then on.
  */
 export function fetchHubKey(address: Address & { keyId: string }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -106,47 +107,66 @@ export function connectSecure(address: Address & { hubKey: Buffer }, handlers: C
   });
 }
 
-export interface AuthenticatedChannel {
-  channel: SecureChannel;
-  /** The client's token: the one it presented, or the new one minted when it enrolled with a code. Store it. */
-  token: string;
+export interface ClientAddress extends Address {
+  hubKey: Buffer;
+  identity: Identity;
+  /** A label for the hub's list and log; the hub decides nothing from it. */
+  name?: string;
 }
 
 /**
- * Pairing step 2 and every later connection: the handshake, then the credentials as the first line. With a `code` the
- * hub pairs this client and returns its token; with a `token` it checks it.
+ * Every connection: the handshake with the pinned hub key, then the client names its key, signs the hub's fresh
+ * challenge, and is let in only if the hub's allow list has the key.
  */
-export function connectClient(address: Address & { hubKey: Buffer } & Credentials, handlers: ChannelHandlers): Promise<AuthenticatedChannel> {
+export function connectClient(address: ClientAddress, handlers: ChannelHandlers): Promise<SecureChannel> {
   return new Promise((resolve, reject) => {
-    const credentials: Credentials = "code" in address ? { client: address.client, code: address.code } : { client: address.client, token: address.token };
+    const id = clientKeyId(address.identity.publicKey);
     let channel: SecureChannel | undefined;
     let accepted = false;
+    let signed = false;
+    const refused = (unknownKey: boolean) =>
+      new Error(
+        unknownKey
+          ? `the hub does not know this app's key yet: run "bot-tavern-hub allow ${id}" on the hub`
+          : "the hub refused this client",
+      );
     connectSecure(address, {
       onLine: (line) => {
         if (accepted) {
           handlers.onLine(line);
           return;
         }
+        if (!signed) {
+          const challenge = parseChallenge(line);
+          if (!channel || !challenge) {
+            reject(refused(false));
+            channel?.close();
+            return;
+          }
+          signed = true;
+          channel.write(proofLine(address.identity.sign(challenge)));
+          return;
+        }
         const reply = parseReply(line);
-        const token = reply.ok ? (reply.token ?? ("token" in credentials ? credentials.token : undefined)) : undefined;
-        if (!channel || token === undefined) {
+        if (!channel || !reply.ok) {
+          // Reject before closing: close() runs onClose at once, whose generic rejection would win.
+          reject(refused(!reply.ok && reply.unknownKey));
           channel?.close();
-          reject(new Error("the hub refused the credentials"));
           return;
         }
         accepted = true;
-        resolve({ channel, token });
+        resolve(channel);
       },
       onClose: (reason) => {
         if (accepted) {
           handlers.onClose(reason);
         } else {
-          reject(new Error("the hub refused the credentials"));
+          reject(refused(false));
         }
       },
     }).then((opened) => {
       channel = opened;
-      opened.write(authLine(credentials));
+      opened.write(helloLine(address.identity.publicKey, address.name));
     }, reject);
   });
 }

@@ -1,15 +1,15 @@
-import { useState } from "react";
-import type { EndpointSetting, PairInput, Settings } from "../shared/settings.js";
+import { useEffect, useState } from "react";
+import type { AppKey, EndpointSetting, Settings, TrustInput } from "../shared/settings.js";
 
 interface Props {
   initial: Settings;
   problem: string | null;
   onSave(settings: Settings): Promise<void>;
-  onPair(input: PairInput): Promise<void>;
+  onTrust(input: TrustInput): Promise<void>;
   onClose(): void;
 }
 
-export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Props) {
+export function SettingsDialog({ initial, problem, onSave, onTrust, onClose }: Props) {
   const network = initial.endpoint.kind === "network" ? initial.endpoint : null;
   const [kind, setKind] = useState<EndpointSetting["kind"]>(initial.endpoint.kind);
   const [distro, setDistro] = useState(initial.endpoint.kind === "wsl" ? (initial.endpoint.distro ?? "") : "");
@@ -20,8 +20,14 @@ export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Pr
   const [netPort, setNetPort] = useState(network ? String(network.port) : "");
   const [client, setClient] = useState(network?.client ?? "bot-tavern-app");
   const [keyId, setKeyId] = useState("");
-  const [code, setCode] = useState("");
+  const [appKey, setAppKey] = useState<AppKey | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (kind === "network" && !appKey) {
+      void window.tavern.getAppKey().then(setAppKey);
+    }
+  }, [kind, appKey]);
 
   const build = (): EndpointSetting => {
     switch (kind) {
@@ -41,9 +47,9 @@ export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Pr
   };
 
   const save = () => {
-    // A key id and a code mean a new pairing; without them the saved one for this address is used.
-    if (kind === "network" && (keyId || code)) {
-      return onPair({ host: netHost, port: Number(netPort), keyId, client, code });
+    // A typed hub key id means trusting a hub; without it the key already trusted for this address is used.
+    if (kind === "network" && keyId) {
+      return onTrust({ host: netHost, port: Number(netPort), keyId, client });
     }
     return onSave({ endpoint: build() });
   };
@@ -99,23 +105,30 @@ export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Pr
               <input value={netPort} inputMode="numeric" onChange={(event) => setNetPort(event.target.value)} />
             </label>
             <label>
-              This app's name on the hub
+              This app's name, shown on the hub
               <input value={client} onChange={(event) => setClient(event.target.value)} />
             </label>
             <label>
-              Hub key id (to pair)
-              <input value={keyId} placeholder="from bot-tavern-hub id" onChange={(event) => setKeyId(event.target.value)} />
+              Hub key id (to trust the hub)
+              <input value={keyId} placeholder="from the hub's log or bot-tavern-hub id" onChange={(event) => setKeyId(event.target.value)} />
             </label>
             <label>
-              Pairing code (to pair)
-              <input value={code} placeholder="from bot-tavern-hub pair NAME" onChange={(event) => setCode(event.target.value)} />
+              This app's key id
+              <input readOnly value={appKey?.id ?? ""} placeholder={appKey?.problem ?? "..."} onFocus={(event) => event.target.select()} />
             </label>
+            {appKey?.id && (
+              <p className="hint">
+                On the hub, run: <code>bot-tavern-hub allow {appKey.id}</code>
+              </p>
+            )}
+            {appKey?.problem && <p className="problem">{appKey.problem}</p>}
           </>
         )}
         {kind === "network" ? (
           <p className="hint">
-            The hub must run with --listen. Pairing checks the key id before the code is sent, then keeps a token in this system's keystore;
-            leave the key id and code empty to reconnect with the saved pairing.
+            The hub must run with --listen. The hub key id is checked before anything is sent; leave it empty to reconnect to a hub already trusted at this
+            address. The hub lets this app in only after it is told this app's key id, and it also writes that id to its log when the app connects.
+            The app keeps retrying, so it connects by itself once the hub has allowed it.
           </p>
         ) : (
           <p className="hint">The hub is started on that machine when it is not running. Nothing is sent unencrypted over a network: stdio runs through the spawned command or ssh.</p>
@@ -126,7 +139,7 @@ export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Pr
             Cancel
           </button>
           <button type="button" onClick={() => save().then(onClose, (reason: Error) => setError(reason.message))}>
-            {kind === "network" && (keyId || code) ? "Pair and connect" : "Save and connect"}
+            {kind === "network" && keyId ? "Trust hub and connect" : "Save and connect"}
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
-import type { Endpoint, Pairing } from "@bot-tavern/client";
+import type { Endpoint, Identity } from "@bot-tavern/client";
 
-/** The hub key and token live in the keystore, never in these settings. */
+/** `client` is only a label the hub shows next to this app's key id. Keys are kept elsewhere, never in these settings. */
 export type NetworkSetting = { kind: "network"; host: string; port: number; client: string };
 
 export type EndpointSetting =
@@ -11,15 +11,21 @@ export type EndpointSetting =
   | { kind: "socket"; path: string }
   | NetworkSetting;
 
-export type PairingLookup = (setting: NetworkSetting) => Pairing | undefined;
+/** The pinned hub key for an address (undefined when the user has not trusted one) and this app's own key. */
+export type NetworkLookup = (setting: NetworkSetting) => { hubKey: string; identity: Identity } | undefined;
 
-/** What the user types to pair with a hub's encrypted port. */
-export interface PairInput {
+/** What the user types to trust a hub's encrypted port: its address and the key id the hub printed. */
+export interface TrustInput {
   host: string;
   port: number;
   keyId: string;
   client: string;
-  code: string;
+}
+
+/** This app's own key id for the network endpoint, or why there is none. */
+export interface AppKey {
+  id: string | null;
+  problem: string | null;
 }
 
 export interface Settings {
@@ -64,23 +70,19 @@ function clientName(value: unknown): string {
   return value;
 }
 
-export function parsePairInput(raw: unknown): PairInput {
+export function parseTrustInput(raw: unknown): TrustInput {
   if (typeof raw !== "object" || raw === null) {
-    throw new SettingsError("pairing input must be an object");
+    throw new SettingsError("the hub details must be an object");
   }
   const input = raw as Record<string, unknown>;
   if (typeof input.keyId !== "string" || !/^[A-Za-z0-9-]{4,32}$/.test(input.keyId)) {
     throw new SettingsError("type the hub key id exactly as the hub prints it");
-  }
-  if (typeof input.code !== "string" || !/^[A-Za-z0-9-]{4,64}$/.test(input.code)) {
-    throw new SettingsError("type the pairing code exactly as `bot-tavern-hub pair` prints it");
   }
   return {
     host: safeName(input.host, "the host"),
     port: portNumber(input.port),
     keyId: input.keyId,
     client: clientName(input.client),
-    code: input.code,
   };
 }
 
@@ -127,7 +129,7 @@ export function parseSettings(raw: unknown): Settings {
 }
 
 /** The hub runs where the endpoint says; `attach` starts it there when it is not running. `directSocket` is where the app's own hub listens. */
-export function toEndpoint(setting: EndpointSetting, directSocket: string, pairingFor?: PairingLookup): Endpoint {
+export function toEndpoint(setting: EndpointSetting, directSocket: string, networkFor?: NetworkLookup): Endpoint {
   switch (setting.kind) {
     case "direct":
       return { kind: "socket", path: directSocket };
@@ -145,11 +147,11 @@ export function toEndpoint(setting: EndpointSetting, directSocket: string, pairi
     case "socket":
       return { kind: "socket", path: setting.path };
     case "network": {
-      const pairing = pairingFor?.(setting);
-      if (!pairing) {
-        throw new SettingsError(`not paired with ${setting.host}:${setting.port}: enter the hub key id and a pairing code`);
+      const trusted = networkFor?.(setting);
+      if (!trusted) {
+        throw new SettingsError(`${setting.host}:${setting.port} is not trusted yet: enter the hub key id`);
       }
-      return { kind: "noise", host: setting.host, port: setting.port, hubKey: pairing.hubKey, client: setting.client, token: pairing.token };
+      return { kind: "noise", host: setting.host, port: setting.port, hubKey: trusted.hubKey, identity: trusted.identity, name: setting.client };
     }
   }
 }

@@ -8,7 +8,7 @@ useCleanup();
 
 const none = { onLine: () => undefined, onClose: () => undefined };
 
-describe("pairing step 1: the typed key id", () => {
+describe("trusting a hub by its typed key id", () => {
   it("returns the hub's key when the id matches", async () => {
     const hub = await startHub();
     const key = await fetchHubKey({ host: HOST, port: hub.port, keyId: keyId(hub.staticKey.publicKey) });
@@ -71,7 +71,7 @@ describe("the encrypted channel", () => {
     expect(client.lines).toEqual(["first", "second"]);
   });
 
-  it("shows nothing readable on the wire, credentials included", async () => {
+  it("shows nothing readable on the wire, the client's key included", async () => {
     const hub = await startHub();
     const proxy = await relay(hub.port);
     const client = await connect(hub, proxy.port, "wire-check");
@@ -81,7 +81,7 @@ describe("the encrypted channel", () => {
     hub.seen.channels[0]?.write(`{"result":"${secret}"}`);
     await until(() => client.lines.length === 1, "the reply");
     const wire = Buffer.concat([...proxy.toHub, ...proxy.toClient]);
-    for (const needle of ["SECRET-MARKER", "send_message", "wire-check", client.token]) {
+    for (const needle of ["SECRET-MARKER", "send_message", "wire-check", "challenge", client.identity.publicKey.toString("base64")]) {
       expect(wire.includes(needle)).toBe(false);
     }
   });
@@ -95,9 +95,9 @@ describe("the encrypted channel", () => {
 
   it("ends the channel when a ciphertext byte is flipped", async () => {
     const hub = await startHub();
-    // Chunk 0 is the handshake reply and chunk 1 the credentials reply; later ones are tampered.
+    // Chunk 0 is the handshake reply, 1 the challenge and 2 the login reply; later ones are tampered.
     const proxy = await relay(hub.port, (chunk, index) => {
-      if (index < 2) {
+      if (index < 3) {
         return chunk;
       }
       const copy = Buffer.from(chunk);
@@ -112,7 +112,7 @@ describe("the encrypted channel", () => {
 
   it("ends the channel when a frame is replayed", async () => {
     const hub = await startHub();
-    const proxy = await relay(hub.port, (chunk, index) => (index < 2 ? chunk : Buffer.concat([chunk, chunk])));
+    const proxy = await relay(hub.port, (chunk, index) => (index < 3 ? chunk : Buffer.concat([chunk, chunk])));
     const client = await connect(hub, proxy.port);
     hub.seen.channels[0]?.write("replayed");
     await until(() => client.closes.length === 1, "the replay to be refused");

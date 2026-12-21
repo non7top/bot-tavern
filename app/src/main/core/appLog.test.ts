@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createIdentity } from "@bot-tavern/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppLog, cleanChildText, describeEndpoint, formatLogLine, StderrTail, withTail } from "./appLog.js";
 
@@ -65,14 +66,16 @@ describe("StderrTail", () => {
 });
 
 describe("describeEndpoint", () => {
-  it("names the command, the socket or the address, and never the token or hub key", () => {
+  it("names the command, the socket or the address, and never a key", () => {
     expect(describeEndpoint({ kind: "spawn", command: "wsl.exe", args: ["-e", "npx", "--yes", "bot-tavern-hub", "attach"] })).toBe(
       "run wsl.exe -e npx --yes bot-tavern-hub attach",
     );
     expect(describeEndpoint({ kind: "socket", path: "/run/user/1000/bot-tavern/hub.sock" })).toBe("socket /run/user/1000/bot-tavern/hub.sock");
-    const noise = describeEndpoint({ kind: "noise", host: "192.0.2.10", port: 7777, hubKey: "a2V5", client: "bot-tavern-app", token: "secret" });
+    const identity = createIdentity().identity;
+    const noise = describeEndpoint({ kind: "noise", host: "192.0.2.10", port: 7777, hubKey: "a2V5", identity, name: "bot-tavern-app" });
     expect(noise).toBe("encrypted port 192.0.2.10:7777 as bot-tavern-app");
-    expect(noise).not.toContain("secret");
+    expect(noise).not.toContain("a2V5");
+    expect(noise).not.toContain(identity.publicKey.toString("base64"));
   });
 });
 

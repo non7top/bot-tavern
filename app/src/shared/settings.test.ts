@@ -1,5 +1,6 @@
+import { createIdentity } from "@bot-tavern/client";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, defaultSettings, parsePairInput, parseSettings, SettingsError, toEndpoint } from "./settings.js";
+import { DEFAULT_SETTINGS, defaultSettings, parseSettings, parseTrustInput, SettingsError, toEndpoint } from "./settings.js";
 
 const SOCK = "/run/user/1000/bot-tavern/hub.sock";
 
@@ -36,8 +37,8 @@ describe("parseSettings", () => {
 describe("network endpoint", () => {
   const network = { kind: "network", host: "192.0.2.10", port: 7777, client: "bot-tavern-app" } as const;
 
-  it("accepts a host, a port and a client name, and keeps no secret in the settings", () => {
-    expect(parseSettings({ endpoint: { ...network, token: "t", hubKey: "k" } })).toEqual({ endpoint: network });
+  it("accepts a host, a port and a client name, and keeps no key in the settings", () => {
+    expect(parseSettings({ endpoint: { ...network, privateKey: "t", hubKey: "k" } })).toEqual({ endpoint: network });
   });
 
   it("refuses a bad port, a host that looks like an option and a client name with odd characters", () => {
@@ -48,31 +49,32 @@ describe("network endpoint", () => {
     expect(() => parseSettings({ endpoint: { ...network, client: "a b" } })).toThrow("client name");
   });
 
-  it("connects with the saved pairing and refuses to connect without one", () => {
-    expect(toEndpoint(network, SOCK, () => ({ hubKey: "a2V5", token: "tok" }))).toEqual({
+  it("connects with the pinned hub key and the app's own key, and refuses to connect without a pinned hub", () => {
+    const identity = createIdentity().identity;
+    expect(toEndpoint(network, SOCK, () => ({ hubKey: "a2V5", identity }))).toEqual({
       kind: "noise",
       host: "192.0.2.10",
       port: 7777,
       hubKey: "a2V5",
-      client: "bot-tavern-app",
-      token: "tok",
+      identity,
+      name: "bot-tavern-app",
     });
-    expect(() => toEndpoint(network, SOCK, () => undefined)).toThrow("not paired");
-    expect(() => toEndpoint(network, SOCK)).toThrow("not paired");
+    expect(() => toEndpoint(network, SOCK, () => undefined)).toThrow("not trusted yet");
+    expect(() => toEndpoint(network, SOCK)).toThrow("not trusted yet");
   });
 });
 
-describe("parsePairInput", () => {
-  const input = { host: "192.0.2.10", port: 7777, keyId: "VMDY-RZHX-61RA", client: "bot-tavern-app", code: "K7QF-2M9X" };
+describe("parseTrustInput", () => {
+  const input = { host: "192.0.2.10", port: 7777, keyId: "VMDY-RZHX-61RA", client: "bot-tavern-app" };
 
   it("accepts what the hub prints", () => {
-    expect(parsePairInput(input)).toEqual(input);
+    expect(parseTrustInput(input)).toEqual(input);
   });
 
-  it("refuses a missing key id or code and drops unknown fields", () => {
-    expect(() => parsePairInput({ ...input, keyId: "" })).toThrow("key id");
-    expect(() => parsePairInput({ ...input, code: "x y" })).toThrow("pairing code");
-    expect(parsePairInput({ ...input, extra: 1 })).toEqual(input);
+  it("refuses a missing key id and drops unknown fields", () => {
+    expect(() => parseTrustInput({ ...input, keyId: "" })).toThrow("key id");
+    expect(() => parseTrustInput({ ...input, host: "-x" })).toThrow(SettingsError);
+    expect(parseTrustInput({ ...input, code: "ignored" })).toEqual(input);
   });
 });
 

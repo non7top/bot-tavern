@@ -16,7 +16,8 @@ const api: TavernApi = {
   getState: () => ipcRenderer.invoke(IPC.getState),
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   setSettings: (settings) => ipcRenderer.invoke(IPC.setSettings, settings),
-  pairHub: (input) => ipcRenderer.invoke(IPC.pairHub, input),
+  trustHub: (input) => ipcRenderer.invoke(IPC.trustHub, input),
+  getAppKey: () => ipcRenderer.invoke(IPC.getAppKey),
   getInfo: () => ipcRenderer.invoke(IPC.getInfo),
 };
 

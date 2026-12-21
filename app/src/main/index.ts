@@ -1,13 +1,14 @@
 import path from "node:path";
-import { HubClient, pairWithHub } from "@bot-tavern/client";
+import { HubClient, pinHub } from "@bot-tavern/client";
 import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
 import { type AppInfo, type ConnectionStatus, IPC } from "../shared/ipc.js";
-import { defaultSettings, parsePairInput, parseSettings } from "../shared/settings.js";
+import { type AppKey, defaultSettings, type NetworkLookup, parseSettings, parseTrustInput } from "../shared/settings.js";
 import { AppLog, describeEndpoint, StderrTail, withTail } from "./core/appLog.js";
 import { connectTo, DirectHost } from "./core/direct.js";
+import { HubPins } from "./core/hubPins.js";
 import { type HubClientLike, HubService } from "./core/hubService.js";
+import { IdentityStore, type SecretBox } from "./core/identityStore.js";
 import { inProcessPaths, launchInProcessHub } from "./core/inProcessHub.js";
-import { PairingStore, type SecretBox } from "./core/pairingStore.js";
 import { type Loaded, loadSettings, saveSettings } from "./core/settingsStore.js";
 
 // Stamped in by electron.vite.config.ts from BOT_TAVERN_BUILD_REF.
@@ -97,13 +98,24 @@ app.whenReady().then(() => {
   if (loaded.problem) {
     log.error(`settings ignored: ${loaded.problem}`);
   }
-  const pairings = new PairingStore(path.join(app.getPath("userData"), "pairings.json"), keystore);
-  const pairingFor = (setting: { host: string; port: number }) => pairings.get(setting.host, setting.port);
+  const identities = new IdentityStore(path.join(app.getPath("userData"), "identity.json"), keystore);
+  const pins = new HubPins(path.join(app.getPath("userData"), "hub-keys.json"));
+  const networkFor: NetworkLookup = (setting) => {
+    const hubKey = pins.get(setting.host, setting.port);
+    return hubKey ? { hubKey, identity: identities.load().identity } : undefined;
+  };
 
   ipcMain.handle(IPC.call, (_event, method: unknown, params: unknown) => service.call(method, params));
   ipcMain.handle(IPC.getState, () => status);
   ipcMain.handle(IPC.getInfo, appInfo);
   ipcMain.handle(IPC.getSettings, () => loaded);
+  ipcMain.handle(IPC.getAppKey, (): AppKey => {
+    try {
+      return { id: identities.load().id, problem: null };
+    } catch (error) {
+      return { id: null, problem: (error as Error).message };
+    }
+  });
   const failureLogged = <T>(what: string, run: () => Promise<T>): Promise<T> =>
     run().catch((error: Error) => {
       log.error(`${what} failed: ${error.message}`);
@@ -112,27 +124,28 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.setSettings, (_event, raw: unknown) =>
     failureLogged("saving the connection", async () => {
       const settings = parseSettings(raw);
-      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, pairingFor);
+      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor);
       saveSettings(settingsFile, settings);
       loaded = { settings, problem: null };
       return settings;
     }),
   );
-  ipcMain.handle(IPC.pairHub, (_event, raw: unknown) =>
-    failureLogged("pairing", async () => {
-      const input = parsePairInput(raw);
-      log.info(`pairing with ${input.host}:${input.port} as ${input.client}`);
-      const pairing = await pairWithHub(input);
-      pairings.put(input.host, input.port, pairing);
+  ipcMain.handle(IPC.trustHub, (_event, raw: unknown) =>
+    failureLogged("trusting the hub", async () => {
+      const input = parseTrustInput(raw);
+      log.info(`checking the key of ${input.host}:${input.port} against id ${input.keyId}`);
+      identities.load();
+      pins.put(input.host, input.port, await pinHub(input));
+      log.info(`trusting ${input.host}:${input.port}; this app's key id is ${identities.load().id}`);
       const settings = parseSettings({ endpoint: { kind: "network", host: input.host, port: input.port, client: input.client } });
-      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, pairingFor);
+      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor);
       saveSettings(settingsFile, settings);
       loaded = { settings, problem: null };
       return settings;
     }),
   );
 
-  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath, pairingFor).catch((error: Error) => {
+  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor).catch((error: Error) => {
     log.error(`connect failed: ${error.message}`);
     status = { state: "disconnected", detail: error.message };
     send(IPC.state, status);
