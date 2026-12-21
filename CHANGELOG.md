@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.4.0](https://github.com/non7top/bot-tavern/compare/v0.3.0...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* **app:** build a Windows installer and portable exe with electron-builder under Wine ([2526a81](https://github.com/non7top/bot-tavern/commit/2526a81b09cb3f1a8779850412a7abd759cb13ff))
+* **app:** start on Windows by loading the in-app hub lazily, defaulting to WSL and launching the hub with npx ([2ed7047](https://github.com/non7top/bot-tavern/commit/2ed70471fcd89677a93f6c141333a29f3cd4751f))
+* **hub:** give each agent a default role from its descriptor label and tell every agent who is in the room ([0a41e62](https://github.com/non7top/bot-tavern/commit/0a41e62288e828d6a78b6bf8a74040e1e2e7b3d7))
+* **hub:** give each agent a default role from its descriptor label and tell every agent who is in the room ([2e1ef65](https://github.com/non7top/bot-tavern/commit/2e1ef6591e1fee3b61d7e03c377ece7d35db4255))
+* **hub:** pack the hub as a single-file npm tarball that npx can run ([7230868](https://github.com/non7top/bot-tavern/commit/7230868718e109ca4d19277121e67592e6773f0d))
+* **hub:** tell agents about a join or leave with their next message instead of waking them ([023858a](https://github.com/non7top/bot-tavern/commit/023858ad1693702a6df4d163140d5576826685b9))
+* **hub:** tell agents about a join or leave with their next message instead of waking them ([e9e366b](https://github.com/non7top/bot-tavern/commit/e9e366b03f2114328a9182b7aa6f5fbd034fe444))
+* **release:** ship the hub for npx and a Windows installer with each release ([291935a](https://github.com/non7top/bot-tavern/commit/291935a5f23d7911c6a069c3353f20c105f9e904))
+* **router:** a mention only stresses who should answer; untagged messages are for the whole room ([570eb00](https://github.com/non7top/bot-tavern/commit/570eb00745b551fd48250d4584a62925119d9e06))
+* **router:** treat a message with no mention as one for the whole room, so every agent message counts a turn ([715cc56](https://github.com/non7top/bot-tavern/commit/715cc56e9f5c99b096901cebc414f202133e0b85))
+
+
+### Bug Fixes
+
+* **app:** let wine run in the Windows build container on the GitHub runner by relaxing seccomp for that one service ([9adea9b](https://github.com/non7top/bot-tavern/commit/9adea9b470fb748d0aef28bac9d7b82322e06f43))
+* **hub:** end attach quietly when the reader of its output goes away ([3866111](https://github.com/non7top/bot-tavern/commit/3866111926f4228d4b8e339eac10ed61382fcd7c))
+
+
+### Dependencies
+
+* **hub:** bump claude-chatter to 0.6.1 for the agent label in session descriptors ([47357d2](https://github.com/non7top/bot-tavern/commit/47357d2e453792fbf1c56252c22958bb180babc9))
+
 ## [0.3.0](https://github.com/non7top/bot-tavern/compare/v0.2.0...v0.3.0) (2026-12-21)
 
 
