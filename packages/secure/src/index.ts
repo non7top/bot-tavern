@@ -1,3 +1,4 @@
+export { keyId } from "noise-nk";
 export type { AuthDeps, Credentials } from "./auth.js";
 export * from "./client.js";
 export * from "./clients.js";

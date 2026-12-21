@@ -1,11 +1,16 @@
 import { spawn } from "node:child_process";
 import net from "node:net";
 import { LineSplitter } from "@bot-tavern/protocol";
+import { connectClient } from "@bot-tavern/secure";
 
-/** stdio is the only unencrypted transport: a spawned command (for example `ssh host bot-tavern-hub attach`) or the hub's private local socket. */
+/**
+ * stdio is the only unencrypted transport: a spawned command (for example `ssh host bot-tavern-hub attach`) or the
+ * hub's private local socket. `noise` is the network transport; `hubKey` and `token` come from `pairWithHub`.
+ */
 export type Endpoint =
   | { kind: "spawn"; command: string; args?: string[]; env?: NodeJS.ProcessEnv }
-  | { kind: "socket"; path: string };
+  | { kind: "socket"; path: string }
+  | { kind: "noise"; host: string; port: number; hubKey: string; client: string; token: string };
 
 export interface ConnectionHandlers {
   onLine(line: string): void;
@@ -109,6 +114,23 @@ function openSocket(endpoint: Extract<Endpoint, { kind: "socket" }>, handlers: C
   });
 }
 
+async function openNoise(endpoint: Extract<Endpoint, { kind: "noise" }>, handlers: ConnectionHandlers): Promise<Connection> {
+  const { channel } = await connectClient(
+    {
+      host: endpoint.host,
+      port: endpoint.port,
+      hubKey: Buffer.from(endpoint.hubKey, "base64"),
+      client: endpoint.client,
+      token: endpoint.token,
+    },
+    { onLine: handlers.onLine, onClose: handlers.onClose },
+  );
+  return channel;
+}
+
 export function openConnection(endpoint: Endpoint, handlers: ConnectionHandlers): Promise<Connection> {
-  return endpoint.kind === "spawn" ? openSpawn(endpoint, handlers) : openSocket(endpoint, handlers);
+  if (endpoint.kind === "spawn") {
+    return openSpawn(endpoint, handlers);
+  }
+  return endpoint.kind === "socket" ? openSocket(endpoint, handlers) : openNoise(endpoint, handlers);
 }

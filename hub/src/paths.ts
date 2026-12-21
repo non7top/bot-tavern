@@ -7,6 +7,9 @@ export interface HubPaths {
   logPath: string;
   pidPath: string;
   socketPath: string;
+  /** The hub's Noise static key and the paired-client list, both mode 0600. */
+  keyPath: string;
+  clientsPath: string;
 }
 
 /** State lives under XDG_STATE_HOME; the socket under XDG_RUNTIME_DIR when there is one, else beside the state. */
@@ -19,5 +22,7 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home = os.hom
     logPath: path.join(stateDir, "hub.log"),
     pidPath: path.join(stateDir, "hub.pid"),
     socketPath: env.BOT_TAVERN_SOCKET || path.join(runtime, "hub.sock"),
+    keyPath: path.join(stateDir, "hub.key"),
+    clientsPath: path.join(stateDir, "clients.json"),
   };
 }

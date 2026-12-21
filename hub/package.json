@@ -30,6 +30,7 @@
   "dependencies": {
     "@bot-tavern/hub-core": "0.0.0",
     "@bot-tavern/protocol": "0.0.0",
+    "@bot-tavern/secure": "0.0.0",
     "claude-chatter": "^0.6.0"
   }
 }
