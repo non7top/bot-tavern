@@ -237,6 +237,27 @@ describe("loop guard", () => {
   });
 });
 
+describe("announcing a message", () => {
+  it("shows it at once as received, then updates it with the outcome of the deliveries", async () => {
+    const events: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: Transport = { send: async () => gate };
+    const slowRouter = new Router(journal, slow, {
+      created: (m) => events.push(`created:${m.state}:${m.deliveries.length}`),
+      updated: (m) => events.push(`updated:${m.state}:${m.deliveries.map((d) => d.status).join(",")}`),
+    });
+    const pending = slowRouter.handle(room, { sender: user, peerPid: 1, text: "plan the work" });
+    await Promise.resolve();
+    expect(events).toEqual(["created:received:0"]);
+    release();
+    await pending;
+    expect(events).toEqual(["created:received:0", "updated:routed:delivered,delivered,delivered"]);
+  });
+});
+
 describe("batching messages that are not for a peer", () => {
   class DeferringTransport extends FakeTransport {
     deferred: { to: string; text: string; sent: () => void }[] = [];

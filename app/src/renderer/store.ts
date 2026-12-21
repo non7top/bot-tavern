@@ -4,6 +4,8 @@ import { type Action, type AppState, initialState, reduce } from "./state.js";
 
 export type Store = ReturnType<typeof createStore>;
 
+export const PAGE = 200;
+
 export function createStore(api: TavernApi) {
   let state: AppState = initialState;
   const listeners = new Set<() => void>();
@@ -45,8 +47,15 @@ export function createStore(api: TavernApi) {
     },
     select: (roomId: string | null) => dispatch({ type: "select", roomId }),
     async loadHistory(roomId: string) {
-      const { messages } = await call<{ messages: ChatMessage[] }>("list_messages", { roomId, limit: 200 });
+      const { messages } = await call<{ messages: ChatMessage[] }>("list_messages", { roomId, limit: PAGE });
       dispatch({ type: "history", roomId, messages });
+    },
+    /** Fetches the page of messages before the oldest one shown; returns how many came back. */
+    async loadOlder(roomId: string, limit = PAGE) {
+      const oldest = state.messages[roomId]?.[0]?.createdAt;
+      const { messages } = await call<{ messages: ChatMessage[] }>("list_messages", { roomId, before: oldest, limit });
+      dispatch({ type: "history", roomId, messages });
+      return messages.length;
     },
     send: (roomId: string, text: string) => call("send_message", { roomId, text }),
     resume: (roomId: string, turns?: number) => roomCall("resume_room", { roomId, turns }),

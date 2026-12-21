@@ -22,6 +22,16 @@ export function suggestions(prefix: string, handles: readonly string[], limit = 
   return all.filter((h) => h.toLowerCase().startsWith(wanted)).slice(0, limit);
 }
 
+/** Puts `@handle ` at the caret, for a click on a name rather than typing. */
+export function insertMention(text: string, caret: number, handle: string): { text: string; caret: number } {
+  const before = text.slice(0, caret);
+  const rest = text.slice(caret);
+  const lead = before === "" || /\s$/.test(before) ? "" : " ";
+  const inserted = `${lead}@${handle}${/^\s/.test(rest) ? "" : " "}`;
+  const gap = /^\s/.test(rest) ? 1 : 0;
+  return { text: before + inserted + rest, caret: before.length + inserted.length + gap };
+}
+
 export function applyCompletion(text: string, caret: number, start: number, handle: string): { text: string; caret: number } {
   const rest = text.slice(caret);
   const gap = /^\s/.test(rest) ? "" : " ";

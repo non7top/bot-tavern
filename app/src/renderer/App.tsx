@@ -1,18 +1,18 @@
 import type { Room } from "@bot-tavern/protocol";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
 import { aboutLines } from "./about.js";
-import { Composer } from "./Composer.js";
-import { Feed } from "./Feed.js";
+import { Composer, type ComposerHandle } from "./Composer.js";
+import { AgentIcon, Feed } from "./Feed.js";
 import { RulesDialog } from "./Rules.js";
 import { SettingsDialog } from "./Settings.js";
 import { UNASSIGNED } from "./state.js";
-import { createStore } from "./store.js";
+import { createStore, PAGE } from "./store.js";
 
 const store = createStore(window.tavern);
 
-function RoomHeader({ room }: { room: Room }) {
+function RoomHeader({ room, onMention }: { room: Room; onMention(handle: string): void }) {
   const [max, setMax] = useState(String(room.maxAutoTurns));
   return (
     <header className="room-header">
@@ -23,7 +23,11 @@ function RoomHeader({ room }: { room: Room }) {
       <div className="peers">
         {room.peers.map((peer) => (
           <span key={peer.handle} className={`peer ${peer.status}${peer.muted ? " muted" : ""}`}>
-            <i className="dot" />@{peer.handle}
+            <i className="dot" />
+            <AgentIcon peer={peer} />
+            <button type="button" className="name" title={`Address @${peer.handle}`} onClick={() => onMention(peer.handle)}>
+              @{peer.handle}
+            </button>
             <button type="button" title={peer.muted ? "Unmute" : "Mute"} onClick={() => store.mute(room.id, peer.handle, !peer.muted)}>
               {peer.muted ? "unmute" : "mute"}
             </button>
@@ -64,6 +68,8 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const composer = useRef<ComposerHandle>(null);
+  const mention = (handle: string) => composer.current?.mention(handle);
 
   useEffect(() => {
     void window.tavern.getInfo().then(setInfo);
@@ -84,23 +90,27 @@ export function App() {
     }
   }, [connected, selected]);
 
+  const withAgents = state.rooms.filter((r) => r.peers.length > 0);
+  const withoutAgents = state.rooms.filter((r) => r.peers.length === 0);
+  const roomButton = (r: Room) => (
+    <button type="button" key={r.id} className={`room${r.id === selected ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}`} onClick={() => store.select(r.id)}>
+      <span>{r.title}</span>
+      <small>
+        {r.peers.length} agent{r.peers.length === 1 ? "" : "s"}
+        {r.paused ? " - paused" : ""}
+      </small>
+    </button>
+  );
   const unassigned = state.messages[UNASSIGNED] ?? [];
   const messages = selected === null ? [] : (state.messages[selected] ?? []);
 
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="brand">bot-tavern</div>
         <nav>
-          {state.rooms.map((r) => (
-            <button type="button" key={r.id} className={`room${r.id === selected ? " active" : ""}`} onClick={() => store.select(r.id)}>
-              <span>{r.title}</span>
-              <small>
-                {r.peers.length} agent{r.peers.length === 1 ? "" : "s"}
-                {r.paused ? " - paused" : ""}
-              </small>
-            </button>
-          ))}
+          {withAgents.map(roomButton)}
+          {withoutAgents.length > 0 && <div className="nav-group">No agents running</div>}
+          {withoutAgents.map(roomButton)}
           {unassigned.length > 0 && (
             <button type="button" className={`room unassigned${selected === UNASSIGNED ? " active" : ""}`} onClick={() => store.select(UNASSIGNED)}>
               <span>Unassigned</span>
@@ -132,13 +142,22 @@ export function App() {
             </button>
           </div>
         )}
-        {room && <RoomHeader key={room.id} room={room} />}
+        {room && <RoomHeader key={room.id} room={room} onMention={mention} />}
         {selected === UNASSIGNED && <header className="room-header"><h1>Unassigned messages</h1></header>}
         {selected === null && <div className="placeholder">{connected ? "Start an agent in a project directory to open a room." : "Not connected to a hub."}</div>}
         {selected !== null && (
           <>
-            <Feed messages={messages} peers={room?.peers ?? []} roomId={room?.id ?? null} onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)} />
-            {room && <Composer handles={room.peers.map((p) => p.handle)} disabled={!connected} onSend={(text) => store.send(room.id, text)} />}
+            <Feed
+              key={selected}
+              messages={messages}
+              peers={room?.peers ?? []}
+              roomId={room?.id ?? null}
+              onMention={room ? mention : undefined}
+              onLoadOlder={room ? () => store.loadOlder(room.id) : undefined}
+              pageSize={PAGE}
+              onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)}
+            />
+            {room && <Composer ref={composer} handles={room.peers.map((p) => p.handle)} disabled={!connected} onSend={(text) => store.send(room.id, text)} />}
           </>
         )}
       </main>
