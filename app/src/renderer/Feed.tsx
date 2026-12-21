@@ -1,14 +1,30 @@
 import type { ChatMessage, PeerInfo } from "@bot-tavern/protocol";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { agentLook, peerDetails } from "./agents.js";
+import { nearBottom } from "./scroll.js";
 
 interface FeedProps {
   messages: ChatMessage[];
   peers: PeerInfo[];
   roomId: string | null;
+  /** A click on a sender's name addresses the next message to them. */
+  onMention?(handle: string): void;
+  /** Loads the page before the oldest message shown and resolves with how many it found. */
+  onLoadOlder?(): Promise<number>;
+  pageSize?: number;
   onResolve(messageId: string, action: "release" | "archive", roomId?: string, handle?: string): void;
 }
 
 const hue = (text: string) => [...text].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
+
+export function AgentIcon({ peer }: { peer: PeerInfo }) {
+  const look = agentLook(peer.agent);
+  return (
+    <span className="agent-icon" title={peerDetails(peer)} style={{ background: look.color }}>
+      {look.glyph}
+    </span>
+  );
+}
 
 function Resolve({ message, peers, roomId, onResolve }: { message: ChatMessage } & Omit<FeedProps, "messages">) {
   const [handle, setHandle] = useState(message.sender.trust === "claimed" ? message.sender.handle : (peers[0]?.handle ?? ""));
@@ -33,15 +49,24 @@ function Resolve({ message, peers, roomId, onResolve }: { message: ChatMessage }
 }
 
 function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages">) {
-  const { message } = props;
+  const { message, onMention } = props;
+  const sender = props.peers.find((p) => p.handle === message.sender.handle);
   const fromUser = message.sender.handle === "user" && message.sender.trust === "verified";
   const failed = message.deliveries.filter((d) => d.status === "failed");
   return (
     <article className={`message${fromUser ? " from-user" : ""}${message.target === "user" ? " to-user" : ""}${message.consensus ? " consensus" : ""}`}>
       <header>
-        <span className="badge" style={{ background: `hsl(${hue(message.sender.sessionId ?? message.sender.handle)} 45% 38%)` }}>
+        {sender && <AgentIcon peer={sender} />}
+        <button
+          type="button"
+          className="badge"
+          disabled={!onMention || fromUser}
+          title={fromUser ? undefined : `Address @${message.sender.handle}`}
+          style={{ background: `hsl(${hue(message.sender.sessionId ?? message.sender.handle)} 45% 38%)` }}
+          onClick={() => onMention?.(message.sender.handle)}
+        >
           {message.sender.handle}
-        </span>
+        </button>
         {message.sender.trust !== "verified" && <span className="trust">{message.sender.trust}</span>}
         <span className="target">&rarr; @{message.target}</span>
         {message.state !== "routed" && <span className={`state ${message.state}`}>{message.state}</span>}
@@ -56,17 +81,79 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
 }
 
 export function Feed(props: FeedProps) {
-  const end = useRef<HTMLDivElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever the list grows
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [props.messages.length]);
+  const list = useRef<HTMLDivElement>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const [seen, setSeen] = useState(props.messages.length);
+  const count = props.messages.length;
+
+  const toBottom = () => {
+    const el = list.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  };
+
+  // Follow new messages only while the view already shows the end.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list grows
+  useLayoutEffect(() => {
+    if (atBottom) {
+      toBottom();
+      setSeen(count);
+    }
+  }, [count]);
+
+  const onScroll = () => {
+    const el = list.current;
+    if (el) {
+      const bottom = nearBottom(el.scrollTop, el.clientHeight, el.scrollHeight);
+      setAtBottom(bottom);
+      if (bottom) {
+        setSeen(count);
+      }
+    }
+  };
+
+  const page = props.pageSize ?? 200;
+  const [more, setMore] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const loadOlder = async () => {
+    const el = list.current;
+    const before = el ? el.scrollHeight - el.scrollTop : 0;
+    setLoading(true);
+    try {
+      const loaded = (await props.onLoadOlder?.()) ?? 0;
+      setMore(loaded === page);
+      setSeen((n) => n + loaded);
+    } catch {
+      // the store shows the error
+    } finally {
+      setLoading(false);
+      requestAnimationFrame(() => {
+        if (el) {
+          el.scrollTop = el.scrollHeight - before;
+        }
+      });
+    }
+  };
+
+  const unseen = atBottom ? 0 : Math.max(0, count - seen);
   return (
-    <div className="feed">
-      {props.messages.map((message) => (
-        <MessageView key={message.id} {...props} message={message} />
-      ))}
-      <div ref={end} />
+    <div className="feed-wrap">
+      <div className="feed" ref={list} onScroll={onScroll}>
+        {props.onLoadOlder && more && count >= page && (
+          <button type="button" className="older" disabled={loading} onClick={() => void loadOlder()}>
+            {loading ? "Loading..." : "Load older messages"}
+          </button>
+        )}
+        {props.messages.map((message) => (
+          <MessageView key={message.id} {...props} message={message} />
+        ))}
+      </div>
+      {!atBottom && (
+        <button type="button" className="jump" onClick={toBottom}>
+          Jump to current{unseen > 0 ? ` (${unseen} new)` : ""}
+        </button>
+      )}
     </div>
   );
 }

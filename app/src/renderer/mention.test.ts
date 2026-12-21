@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { applyCompletion, mentionAt, suggestions } from "./mention.js";
+import { applyCompletion, insertMention, mentionAt, suggestions } from "./mention.js";
+
+describe("insertMention", () => {
+  it("puts the handle into an empty box with a space after it", () => {
+    expect(insertMention("", 0, "alpha")).toEqual({ text: "@alpha ", caret: 7 });
+  });
+
+  it("adds a space before it when the caret follows a word", () => {
+    expect(insertMention("hello", 5, "alpha")).toEqual({ text: "hello @alpha ", caret: 13 });
+  });
+
+  it("does not double a space that is already there, and moves the caret past it", () => {
+    expect(insertMention("hello ", 6, "alpha")).toEqual({ text: "hello @alpha ", caret: 13 });
+    expect(insertMention("a  b", 2, "all")).toEqual({ text: "a @all b", caret: 7 });
+  });
+});
 
 describe("mentionAt", () => {
   it("finds the word being typed after an @", () => {
