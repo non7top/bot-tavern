@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/non7top/bot-tavern/compare/v0.2.0...v0.3.0) (2026-12-21)
+
+
+### Features
+
+* **client:** add the noise endpoint and pairWithHub for the network transport ([9572382](https://github.com/non7top/bot-tavern/commit/95723820db8ed64a9ed422b326f9b8fa833442e4))
+* **hub:** add the encrypted listener and the id, pair, clients and revoke commands ([ad524f7](https://github.com/non7top/bot-tavern/commit/ad524f713bfccb1ef5def3c4d1cde8bbdfecd04b))
+* **hub:** listen on an encrypted network port, with pairing commands and a noise client endpoint ([768d166](https://github.com/non7top/bot-tavern/commit/768d16679407814e283804c1f7b2fabb64f4e8a5))
+* **secure:** add the Noise NK channel and key id pairing for the network transport ([86396bd](https://github.com/non7top/bot-tavern/commit/86396bd16c0e8e201cb8dc747eb439b3127084b9))
+* **secure:** add the Noise NK channel and key id pairing for the network transport ([f9b1cd1](https://github.com/non7top/bot-tavern/commit/f9b1cd1374bf58689b98b0d2d18a53f9a733a0ac))
+* **secure:** pair clients with a one-time code and authenticate every channel ([ee29f5f](https://github.com/non7top/bot-tavern/commit/ee29f5f666c8b2ebe8566a92b7af5800881f3dbb))
+* **secure:** pair clients with a one-time code and authenticate every channel ([ef9895b](https://github.com/non7top/bot-tavern/commit/ef9895bcc840ecae3e6bcd2f1d1f852c90444806))
+
 ## [0.2.0](https://github.com/non7top/bot-tavern/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 
