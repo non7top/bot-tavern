@@ -188,7 +188,7 @@ describe("commands", () => {
     const message = await hub.sendUserMessage(ROOM, "please look at the failing test");
     expect(message.target).toBe("alpha");
     expect(rulesFree(transport.to("alpha")[0] ?? "")).toBe("[From: user -> @alpha] please look at the failing test");
-    expect(transport.to("beta")[0]).toContain("shared context only");
+    expect(transport.to("beta")[0]).toContain("not addressed to you");
     expect(hub.setDefaultResponder(ROOM, null).defaultResponder).toBeNull();
   });
 

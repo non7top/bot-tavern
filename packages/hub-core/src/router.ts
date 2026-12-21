@@ -40,12 +40,11 @@ export class Router {
   /** Journals the message first; every outcome after that is a state change on the journal row. */
   async handle(room: RoomState | null, inbound: Inbound): Promise<ChatMessage> {
     const content = stripForgedHeader(inbound.text);
-    const fromUser = isUser(inbound.sender);
     const id = this.journal.append({
       roomId: room?.id ?? "",
       sender: inbound.sender,
       peerPid: inbound.peerPid,
-      target: parseMention(content, fromUser).target,
+      target: parseMention(content).target,
       rawText: inbound.text,
       content,
       receivedAt: this.clock(),
@@ -107,7 +106,7 @@ export class Router {
     const message = this.mustGet(id);
     const sender = message.sender;
     const fromUser = isUser(sender);
-    const mention = parseMention(message.content, fromUser);
+    const mention = parseMention(message.content);
 
     const isPeer = (handle: string) => handle !== sender.handle && room.peers.has(handle);
     let target = mention.target;
@@ -117,7 +116,7 @@ export class Router {
     }
     if (target !== ALL_HANDLE && target !== USER_HANDLE && !isPeer(target)) {
       note = `unknown handle @${target}`;
-      target = USER_HANDLE;
+      target = ALL_HANDLE;
     }
     this.journal.setTarget(id, target);
 
@@ -151,8 +150,8 @@ export class Router {
   }
 
   private textFor(message: ChatMessage, peer: PeerInfo): string {
-    const expectReply = message.target === ALL_HANDLE || message.target === peer.handle;
-    return formatDelivery(message.sender.handle, message.target, message.content, expectReply);
+    const addressed = message.target === ALL_HANDLE || message.target === peer.handle;
+    return formatDelivery(message.sender.handle, message.target, message.content, addressed);
   }
 
   private async deliver(id: string, peer: PeerInfo, text: string): Promise<void> {

@@ -9,9 +9,10 @@ export function stripForgedHeader(text: string): string {
   return out;
 }
 
-export function formatDelivery(senderHandle: string, target: string, content: string, expectReply: boolean): string {
+/** Everyone gets every message; the target only stresses who it is for, and the rest decide whether it needs them. */
+export function formatDelivery(senderHandle: string, target: string, content: string, addressed: boolean): string {
   const line = `[From: ${senderHandle} -> @${target}] ${content}`;
-  return expectReply ? line : `${line}\n(shared context only, no reply expected from you)`;
+  return addressed ? line : `${line}\n(not addressed to you; reply only if it needs your input)`;
 }
 
 export function hasConsensusMarker(content: string): boolean {

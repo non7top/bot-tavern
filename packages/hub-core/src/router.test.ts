@@ -64,19 +64,26 @@ describe("routing", () => {
     expect(sentTo("gamma")).toHaveLength(1);
   });
 
-  it("sends a peer message to the others, marking non-addressees as context", async () => {
+  it("sends a peer message to everyone else and tells the non-addressees it is not for them", async () => {
     await send(agent("alpha"), "@beta what do you think?");
     expect(sentTo("alpha")).toEqual([]);
     expect(sentTo("beta")).toEqual(["[From: alpha -> @beta] @beta what do you think?"]);
-    expect(sentTo("gamma")[0]).toContain("shared context only");
+    expect(sentTo("gamma")[0]).toContain("not addressed to you");
   });
 
-  it("sends an untagged user message to the default responder only, the rest get it as context", async () => {
+  it("sends an untagged peer message to the whole room, with no one singled out", async () => {
+    const message = await send(agent("alpha"), "the build is green");
+    expect(message.target).toBe("all");
+    expect(sentTo("beta")).toEqual(["[From: alpha -> @all] the build is green"]);
+    expect(sentTo("gamma")).toEqual(["[From: alpha -> @all] the build is green"]);
+  });
+
+  it("sends an untagged user message to the default responder in particular, everyone still gets it", async () => {
     room.defaultResponder = "beta";
     const message = await send(user, "what is the plan?");
     expect(message.target).toBe("beta");
     expect(sentTo("beta")).toEqual(["[From: user -> @beta] what is the plan?"]);
-    expect(sentTo("alpha")[0]).toContain("shared context only");
+    expect(sentTo("alpha")[0]).toContain("not addressed to you");
   });
 
   it("lets an explicit @mention or @all override the default responder", async () => {
@@ -94,12 +101,12 @@ describe("routing", () => {
     expect(message.sender.handle).toBe("alpha");
   });
 
-  it("routes an unknown target to the user with a note, still sharing it as context", async () => {
+  it("routes an unknown target to the whole room with a note", async () => {
     const message = await send(agent("alpha"), "@nobody over to you");
     expect(message.state).toBe("routed");
-    expect(message.target).toBe("user");
+    expect(message.target).toBe("all");
     expect(journalNote(message)).toBe("unknown handle @nobody");
-    expect(sentTo("beta")[0]).toContain("[From: alpha -> @user]");
+    expect(sentTo("beta")[0]).toContain("[From: alpha -> @all]");
   });
 
   it("flags consensus markers", async () => {
@@ -199,6 +206,16 @@ describe("loop guard", () => {
     const released = await router.redeliver(held.id, room);
     expect(released.state).toBe("routed");
     expect(sentTo("beta")).toHaveLength(2);
+  });
+
+  it("counts an untagged peer message as a turn, because the whole room receives it", async () => {
+    await send(agent("alpha"), "thinking out loud");
+    expect(room.remainingTurns).toBe(1);
+    await send(agent("beta"), "same here");
+    expect(room.paused).toBe(true);
+    const held = await send(agent("gamma"), "and me");
+    expect(held.state).toBe("held");
+    expect(sentTo("alpha")).toHaveLength(1);
   });
 
   it("does not count messages to the user, and a user message resets the budget", async () => {
