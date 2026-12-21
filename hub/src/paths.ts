@@ -11,8 +11,7 @@ export interface HubPaths {
   keyPath: string;
   clientsPath: string;
   /** Default role text per agent label, edited through the hub. */
-  rolesPath: string;
-}
+  rolesPath: string;}
 
 /** State lives under XDG_STATE_HOME; the socket under XDG_RUNTIME_DIR when there is one, else beside the state. */
 export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): HubPaths {

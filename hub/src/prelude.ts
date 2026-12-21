@@ -1,15 +1,22 @@
 import type { PeerInfo } from "@bot-tavern/protocol";
 import type { Transport } from "@bot-tavern/hub-core";
 
-export const RULES = [
+export const DEFAULT_RULES = [
   "You are in a group chat room with other agents and a human (user), coordinated by the peer named operator.",
   'Every message in the room reaches you as "[From: <sender> -> @<target>] text", whoever it is for. The target only stresses who should answer: @all is everyone, @<handle> is that peer in particular, @user is the human. A message from user is an ordinary request.',
-  "- Decide for yourself whether a message needs your input. Answer when it is addressed to you or to @all, or when you can add something the others would miss; otherwise stay quiet.",
+  "- Decide for yourself whether a message needs your input. Answer when it is addressed to you, or when you can add something the others would miss; otherwise stay quiet.",
+  "- A wide call (@all, a greeting, a roll call, a question to the room) often calls for a short reply or a status check from each of you, even when you have nothing to add.",
   "- Answer by sending a message to the peer operator. Start it with @<handle> to stress one peer, @user for the human, or no @ to speak to the whole room. Do not message other sessions directly.",
   "- When you and your peers agree, send a summary marked [CONSENSUS] with @user. If you need a decision from the human, ask with @user.",
 ].join("\n");
 
 const MAX_PENDING_NOTES = 20;
+const MAX_DEFERRED = 50;
+
+interface Deferred {
+  text: string;
+  sent: () => void;
+}
 
 /** Who is in the room and what each one is for, so an agent can tell whether a question is its to answer. */
 export function formatRoster(self: PeerInfo, members: readonly PeerInfo[]): string {
@@ -28,6 +35,7 @@ export class PreludeTransport implements Transport {
   constructor(
     private readonly inner: Transport,
     private readonly roster: (peer: PeerInfo) => readonly PeerInfo[] = () => [],
+    private readonly rules: () => string = () => DEFAULT_RULES,
   ) {}
 
   /** Room changes a session has not heard about yet; they ride on its next delivery instead of waking it. */
@@ -40,18 +48,54 @@ export class PreludeTransport implements Transport {
     this.pending.set(sessionId, lines.slice(-MAX_PENDING_NOTES));
   }
 
+  /** Messages that were not for a session, kept for its next delivery. */
+  private readonly deferred = new Map<string, Deferred[]>();
+
+  /** Keeps a message that is not for this peer until something is. A full queue wakes the peer with what it holds. */
+  defer(peer: PeerInfo, text: string, sent: () => void): void {
+    const queue = this.deferred.get(peer.sessionId) ?? [];
+    queue.push({ text, sent });
+    this.deferred.set(peer.sessionId, queue);
+    if (queue.length >= MAX_DEFERRED) {
+      this.transmit(peer, "").catch(() => undefined);
+    }
+  }
+
   async send(peer: PeerInfo, text: string): Promise<void> {
+    await this.transmit(peer, text);
+  }
+
+  private async transmit(peer: PeerInfo, text: string): Promise<void> {
     const notes = this.pending.get(peer.sessionId) ?? [];
     this.pending.delete(peer.sessionId);
-    if (this.introduced.has(peer.sessionId)) {
-      await this.inner.send(peer, notes.length > 0 ? `${notes.join("\n")}\n${text}` : text);
-      return;
+    const batch = this.deferred.get(peer.sessionId) ?? [];
+    this.deferred.delete(peer.sessionId);
+    const earlier = batch.length > 0 ? `Earlier in the room, not addressed to you:\n${batch.map((entry) => entry.text).join("\n")}\n\n` : "";
+    const first = !this.introduced.has(peer.sessionId);
+    let body: string;
+    if (first) {
+      const members = this.roster(peer);
+      const roster = members.length > 0 ? `\n${formatRoster(peer, members)}` : "";
+      const role = peer.rolePrompt ? `\nYour role: ${peer.rolePrompt}` : "";
+      body = `${this.rules()}${roster}${role}\n\n${earlier}${text}`;
+    } else {
+      body = `${notes.length > 0 ? `${notes.join("\n")}\n` : ""}${earlier}${text}`;
     }
-    const members = this.roster(peer);
-    const roster = members.length > 0 ? `\n${formatRoster(peer, members)}` : "";
-    const role = peer.rolePrompt ? `\nYour role: ${peer.rolePrompt}` : "";
-    await this.inner.send(peer, `${RULES}${roster}${role}\n\n${text}`);
+    try {
+      await this.inner.send(peer, text === "" ? body.trimEnd() : body);
+    } catch (error) {
+      this.deferred.set(peer.sessionId, [...batch, ...(this.deferred.get(peer.sessionId) ?? [])]);
+      throw error;
+    }
     this.introduced.add(peer.sessionId);
+    for (const entry of batch) {
+      entry.sent();
+    }
+  }
+
+  /** Every session hears the rules again with its next delivery, after they changed. */
+  forgetAll(): void {
+    this.introduced.clear();
   }
 
   /** The next delivery to this session repeats the rules, for example after its role prompt changed. */

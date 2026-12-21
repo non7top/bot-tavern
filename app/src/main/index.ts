@@ -1,7 +1,8 @@
 import path from "node:path";
 import { HubClient, pinHub } from "@bot-tavern/client";
 import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
-import { type AppInfo, type ConnectionStatus, IPC } from "../shared/ipc.js";
+import { type AppInfo, type ConnectionStatus, IPC, type PrefsReport } from "../shared/ipc.js";
+import { DEFAULT_PREFS, parsePrefs } from "../shared/prefs.js";
 import { type AppKey, defaultSettings, type NetworkLookup, parseSettings, parseTrustInput } from "../shared/settings.js";
 import { AppLog, describeEndpoint, StderrTail, withTail } from "./core/appLog.js";
 import { connectTo, DirectHost } from "./core/direct.js";
@@ -9,6 +10,8 @@ import { HubPins } from "./core/hubPins.js";
 import { type HubClientLike, HubService } from "./core/hubService.js";
 import { IdentityStore, type SecretBox } from "./core/identityStore.js";
 import { inProcessPaths, launchInProcessHub } from "./core/inProcessHub.js";
+import { type LoadedPrefs, loadPrefs, savePrefs } from "./core/prefsStore.js";
+import { pushPrefs } from "./core/prefsSync.js";
 import { type Loaded, loadSettings, saveSettings } from "./core/settingsStore.js";
 
 // Stamped in by electron.vite.config.ts from BOT_TAVERN_BUILD_REF.
@@ -28,6 +31,20 @@ const keystore: SecretBox = {
 const direct = new DirectHost(() => launchInProcessHub(process.platform, versionLabel()));
 let status: ConnectionStatus = { state: "disconnected" };
 let loaded: Loaded = { settings: defaultSettings(process.platform), problem: null };
+let prefs: LoadedPrefs = { prefs: DEFAULT_PREFS, problem: null };
+let hubProblem: string | null = null;
+
+const prefsReport = (): PrefsReport => ({ prefs: prefs.prefs, problem: prefs.problem ?? hubProblem });
+
+const syncPrefs = () =>
+  pushPrefs((method, params) => service.call(method, params), prefs.prefs).then(
+    () => {
+      hubProblem = null;
+    },
+    (error: Error) => {
+      hubProblem = `the hub did not take your room settings: ${error.message}`;
+    },
+  );
 
 const send = (channel: string, ...args: unknown[]) => {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -56,6 +73,9 @@ const service = new HubService(
       log.write(state === "disconnected" ? "ERROR" : "INFO", `hub ${state}${shown ? `: ${shown}` : ""}${hubVersion ? ` (hub ${hubVersion})` : ""}`);
       status = { state, detail: shown, hubVersion };
       send(IPC.state, status);
+      if (state === "connected") {
+        void syncPrefs();
+      }
     },
   },
 );
@@ -104,6 +124,8 @@ app.whenReady().then(() => {
     const hubKey = pins.get(setting.host, setting.port);
     return hubKey ? { hubKey, identity: identities.load().identity } : undefined;
   };
+  const prefsFile = path.join(app.getPath("userData"), "prefs.json");
+  prefs = loadPrefs(prefsFile);
 
   ipcMain.handle(IPC.call, (_event, method: unknown, params: unknown) => service.call(method, params));
   ipcMain.handle(IPC.getState, () => status);
@@ -115,6 +137,17 @@ app.whenReady().then(() => {
     } catch (error) {
       return { id: null, problem: (error as Error).message };
     }
+  });
+  ipcMain.handle(IPC.getPrefs, prefsReport);
+  ipcMain.handle(IPC.setPrefs, async (_event, raw: unknown) => {
+    const next = parsePrefs(raw);
+    if (status.state === "connected") {
+      await pushPrefs((method, params) => service.call(method, params), next);
+    }
+    savePrefs(prefsFile, next);
+    prefs = { prefs: next, problem: null };
+    hubProblem = null;
+    return prefsReport();
   });
   const failureLogged = <T>(what: string, run: () => Promise<T>): Promise<T> =>
     run().catch((error: Error) => {

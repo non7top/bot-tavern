@@ -1,5 +1,6 @@
 import type { ConnectionState } from "@bot-tavern/client";
 import type { CommandName, EventName } from "@bot-tavern/protocol";
+import type { Prefs } from "./prefs.js";
 import type { AppKey, Settings, TrustInput } from "./settings.js";
 
 export const IPC = {
@@ -12,7 +13,15 @@ export const IPC = {
   trustHub: "hub:trust",
   getAppKey: "app:key",
   getInfo: "app:info",
+  getPrefs: "prefs:get",
+  setPrefs: "prefs:set",
 } as const;
+
+export interface PrefsReport {
+  prefs: Prefs;
+  /** Why the saved file was ignored, or why the hub did not take the last push; null when all is well. */
+  problem: string | null;
+}
 
 export interface ConnectionStatus {
   state: ConnectionState;
@@ -41,4 +50,7 @@ export interface TavernApi {
   /** This app's own key id, which the hub has to be told to allow. Never the private key. */
   getAppKey(): Promise<AppKey>;
   getInfo(): Promise<AppInfo>;
+  getPrefs(): Promise<PrefsReport>;
+  /** Saves the choices, then sends them to the connected hub; rejects when the hub refuses them. */
+  setPrefs(prefs: Prefs): Promise<PrefsReport>;
 }

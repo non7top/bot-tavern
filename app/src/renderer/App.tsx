@@ -5,6 +5,7 @@ import type { Settings } from "../shared/settings.js";
 import { aboutLines } from "./about.js";
 import { Composer } from "./Composer.js";
 import { Feed } from "./Feed.js";
+import { RulesDialog } from "./Rules.js";
 import { SettingsDialog } from "./Settings.js";
 import { UNASSIGNED } from "./state.js";
 import { createStore } from "./store.js";
@@ -61,6 +62,7 @@ export function App() {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [settings, setSettings] = useState<{ settings: Settings; problem: string | null } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showRules, setShowRules] = useState(false);
   const [info, setInfo] = useState<AppInfo | null>(null);
 
   useEffect(() => {
@@ -112,6 +114,9 @@ export function App() {
           <button type="button" onClick={() => setShowSettings(true)}>
             Connection
           </button>
+          <button type="button" disabled={!connected} onClick={() => setShowRules(true)}>
+            Room settings
+          </button>
         </div>
         <div className="about">
           <div>{about.app}</div>
@@ -137,6 +142,7 @@ export function App() {
           </>
         )}
       </main>
+      {showRules && <RulesDialog onClose={() => setShowRules(false)} />}
       {showSettings && settings && (
         <SettingsDialog
           initial={settings.settings}

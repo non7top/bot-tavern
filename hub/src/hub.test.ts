@@ -1,7 +1,8 @@
-import type { PeerInfo } from "@bot-tavern/protocol";
+import { MAX_RULES_LENGTH, type PeerInfo } from "@bot-tavern/protocol";
 import type { Transport } from "@bot-tavern/hub-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hub, type HubEvent } from "./hub.js";
+import { DEFAULT_RULES } from "./prelude.js";
 import type { ScannedSession } from "./registry.js";
 
 class FakeTransport implements Transport {
@@ -274,5 +275,109 @@ describe("agent roles", () => {
 
   it("rejects an empty agent label", () => {
     expect(() => rolesHub.setAgentRole(" ", "x")).toThrow("agent must not be empty");
+  });
+});
+
+describe("hub settings", () => {
+  let settingsHub: Hub;
+  let settingsTransport: FakeTransport;
+
+  beforeEach(async () => {
+    settingsTransport = new FakeTransport();
+    sessions = [session("alpha", 10), session("beta", 11), session("gamma", 12)];
+    settingsHub = new Hub({
+      journalPath: ":memory:",
+      selfPid: SELF,
+      scan: () => sessions,
+      transport: settingsTransport,
+      parentOf: () => null,
+    });
+    await settingsHub.refresh();
+  });
+
+  afterEach(() => settingsHub.close());
+
+  it("starts with batching off, so every message still wakes everyone", async () => {
+    expect(settingsHub.getSettings()).toEqual({ batchUnaddressed: false });
+    await settingsHub.onInbound(frame(10, "@beta question"));
+    expect(settingsTransport.to("gamma")).toHaveLength(1);
+  });
+
+  it("applies a change at once, and a message for someone else then waits for the next one that is for the peer", async () => {
+    expect(settingsHub.setSettings({ batchUnaddressed: true })).toEqual({ batchUnaddressed: true });
+    await settingsHub.onInbound(frame(10, "@beta question"));
+    expect(settingsTransport.to("beta")).toHaveLength(1);
+    expect(settingsTransport.to("gamma")).toHaveLength(0);
+    await settingsHub.sendUserMessage(ROOM, "everyone, status?");
+    const text = settingsTransport.to("gamma")[0] ?? "";
+    expect(text).toContain("Earlier in the room, not addressed to you:");
+    expect(text).toContain("[From: alpha -> @beta] @beta question");
+    expect(text.endsWith("[From: user -> @all] everyone, status?")).toBe(true);
+  });
+
+  it("changes only what is given and refuses a value that is not a boolean", () => {
+    settingsHub.setSettings({ batchUnaddressed: true });
+    expect(settingsHub.setSettings({})).toEqual({ batchUnaddressed: true });
+    expect(() => settingsHub.setSettings({ batchUnaddressed: "yes" as unknown as boolean })).toThrow("true or false");
+    expect(settingsHub.getSettings().batchUnaddressed).toBe(true);
+  });
+
+  it("keeps nothing when it restarts, because the client sends its settings again", () => {
+    settingsHub.setSettings({ batchUnaddressed: true });
+    const restarted = new Hub({ journalPath: ":memory:", selfPid: SELF, scan: () => sessions, transport: settingsTransport });
+    expect(restarted.getSettings()).toEqual({ batchUnaddressed: false });
+    restarted.close();
+  });
+});
+
+describe("room rules", () => {
+  let rulesHub: Hub;
+  let rulesTransport: FakeTransport;
+
+  beforeEach(async () => {
+    rulesTransport = new FakeTransport();
+    rulesHub = new Hub({
+      journalPath: ":memory:",
+      selfPid: SELF,
+      scan: () => [session("alpha", 10)],
+      transport: rulesTransport,
+      parentOf: () => null,
+    });
+    await rulesHub.refresh();
+  });
+
+  afterEach(() => rulesHub.close());
+
+  it("starts with the built-in rules and says so", () => {
+    expect(rulesHub.getRules()).toEqual({ rules: DEFAULT_RULES, defaultRules: DEFAULT_RULES, custom: false });
+  });
+
+  it("takes new rules, and every session hears them again with its next delivery", async () => {
+    await rulesHub.sendUserMessage(ROOM, "one");
+    expect(rulesTransport.to("alpha")[0]).toContain(DEFAULT_RULES);
+    expect(rulesHub.setRules("  Be brief.\nNo emoji.  ")).toEqual({ rules: "Be brief.\nNo emoji.", defaultRules: DEFAULT_RULES, custom: true });
+    await rulesHub.sendUserMessage(ROOM, "two");
+    expect(rulesTransport.to("alpha")[1]).toContain("Be brief.\nNo emoji.");
+    expect(rulesTransport.to("alpha")[1]).not.toContain(DEFAULT_RULES);
+    await rulesHub.sendUserMessage(ROOM, "three");
+    expect(rulesTransport.to("alpha")[2]).not.toContain("Be brief.");
+  });
+
+  it("resets to the built-in rules", async () => {
+    rulesHub.setRules("Be brief.");
+    expect(rulesHub.resetRules()).toEqual({ rules: DEFAULT_RULES, defaultRules: DEFAULT_RULES, custom: false });
+    await rulesHub.sendUserMessage(ROOM, "one");
+    expect(rulesTransport.to("alpha")[0]).toContain(DEFAULT_RULES);
+  });
+
+  it("counts text equal to the built-in rules as no custom rules", () => {
+    expect(rulesHub.setRules(`${DEFAULT_RULES}\n`).custom).toBe(false);
+  });
+
+  it("refuses empty or oversized rules and leaves the current ones alone", () => {
+    rulesHub.setRules("Be brief.");
+    expect(() => rulesHub.setRules("  \n ")).toThrow("must not be empty");
+    expect(() => rulesHub.setRules("x".repeat(MAX_RULES_LENGTH + 1))).toThrow("limited to");
+    expect(rulesHub.getRules().rules).toBe("Be brief.");
   });
 });

@@ -48,6 +48,10 @@ function bool(p: Params, key: string): boolean {
   return value;
 }
 
+function optBool(p: Params, key: string): boolean | undefined {
+  return p[key] === undefined ? undefined : bool(p, key);
+}
+
 const ACTIONS: readonly string[] = ["release", "archive", "assign"] satisfies MessageAction[];
 
 type Handlers = {
@@ -74,6 +78,11 @@ const handlers: Handlers = {
   set_role_prompt: (hub, p) => ({ room: hub.setRolePrompt(str(p, "roomId"), str(p, "handle"), str(p, "rolePrompt")) }),
   list_agent_roles: (hub) => ({ roles: hub.listAgentRoles() }),
   set_agent_role: (hub, p) => ({ roles: hub.setAgentRole(str(p, "agent"), str(p, "rolePrompt")) }),
+  get_rules: (hub) => hub.getRules(),
+  set_rules: (hub, p) => hub.setRules(str(p, "rules")),
+  reset_rules: (hub) => hub.resetRules(),
+  get_hub_settings: (hub) => hub.getSettings(),
+  set_hub_settings: (hub, p) => hub.setSettings({ batchUnaddressed: optBool(p, "batchUnaddressed") }),
   resolve_message: async (hub, p) => {
     const action = str(p, "action");
     if (!ACTIONS.includes(action)) {

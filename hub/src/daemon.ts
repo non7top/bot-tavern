@@ -45,8 +45,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     scan: () => scanSessions(client.sessions_dir),
     transport: new ChatterTransport(client),
     agentRoles: rolesPath ? loadAgentRoles(rolesPath) : { ...DEFAULT_AGENT_ROLES },
-    saveAgentRoles: rolesPath ? (roles) => saveAgentRoles(rolesPath, roles) : undefined,
-  });
+    saveAgentRoles: rolesPath ? (roles) => saveAgentRoles(rolesPath, roles) : undefined,  });
 
   client.register_session_descriptor(HUB_PEER_NAME, "bg");
   const listener = client.start_bridge_listener();

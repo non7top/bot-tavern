@@ -4,14 +4,18 @@ import {
   type EventMap,
   type EventName,
   HUB_PEER_NAME,
+  DEFAULT_HUB_SETTINGS,
+  type HubSettings,
+  MAX_RULES_LENGTH,
   type MessageAction,
   type PeerInfo,
   type Room,
+  type RulesInfo,
   type Sender,
   USER_HANDLE,
 } from "@bot-tavern/protocol";
 import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub-core";
-import { PreludeTransport } from "./prelude.js";
+import { DEFAULT_RULES, PreludeTransport } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import { type InboundFacts, procParent, resolveSender } from "./sender.js";
 import { HUB_VERSION } from "./version.js";
@@ -60,17 +64,30 @@ export class Hub {
   private readonly router: Router;
   private readonly transport: PreludeTransport;
   private readonly listeners = new Set<(event: HubEvent) => void>();
+  /** Set by the client on connect and never saved here: the hub forwards, the user's own config decides. */
+  private customRules: string | null = null;
+  private settings: HubSettings = { ...DEFAULT_HUB_SETTINGS };
 
   constructor(private readonly options: HubOptions) {
     this.version = options.version ?? HUB_VERSION;
     this.journal = new Journal(options.journalPath);
     this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns, agentRoles: options.agentRoles });
-    this.transport = new PreludeTransport(options.transport, (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? []);
-    this.router = new Router(this.journal, this.transport, {
-      created: (message) => this.emit({ name: "message_created", params: { message } }),
-      updated: (message) => this.emit({ name: "message_updated", params: { message } }),
-      paused: (roomId) => this.emit({ name: "room_paused", params: { roomId } }),
-    });
+    this.transport = new PreludeTransport(
+      options.transport,
+      (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? [],
+      () => this.customRules ?? DEFAULT_RULES,
+    );
+    this.router = new Router(
+      this.journal,
+      this.transport,
+      {
+        created: (message) => this.emit({ name: "message_created", params: { message } }),
+        updated: (message) => this.emit({ name: "message_updated", params: { message } }),
+        paused: (roomId) => this.emit({ name: "room_paused", params: { roomId } }),
+      },
+      Date.now,
+      () => this.settings.batchUnaddressed,
+    );
   }
 
   subscribe(listener: (event: HubEvent) => void): () => void {
@@ -193,6 +210,48 @@ export class Hub {
     this.options.saveAgentRoles?.(roles);
     this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
     return roles;
+  }
+
+  getSettings(): HubSettings {
+    return { ...this.settings };
+  }
+
+  /** Only the options given change. */
+  setSettings(change: Partial<HubSettings>): HubSettings {
+    if (change.batchUnaddressed !== undefined && typeof change.batchUnaddressed !== "boolean") {
+      throw new HubError(ERR_INVALID, "batchUnaddressed must be true or false");
+    }
+    if (change.batchUnaddressed !== undefined) {
+      this.settings = { ...this.settings, batchUnaddressed: change.batchUnaddressed };
+    }
+    return this.getSettings();
+  }
+
+  getRules(): RulesInfo {
+    return { rules: this.customRules ?? DEFAULT_RULES, defaultRules: DEFAULT_RULES, custom: this.customRules !== null };
+  }
+
+  /** Text equal to the built-in rules counts as no custom rules, so it keeps following the built-in text. */
+  setRules(text: string): RulesInfo {
+    const rules = text.trim();
+    if (rules === "") {
+      throw new HubError(ERR_INVALID, "the rules must not be empty; reset them to go back to the built-in text");
+    }
+    if (rules.length > MAX_RULES_LENGTH) {
+      throw new HubError(ERR_INVALID, `the rules are limited to ${MAX_RULES_LENGTH} characters`);
+    }
+    return this.changeRules(rules === DEFAULT_RULES ? null : rules);
+  }
+
+  resetRules(): RulesInfo {
+    return this.changeRules(null);
+  }
+
+  /** Every session hears the new rules with its next delivery. */
+  private changeRules(rules: string | null): RulesInfo {
+    this.customRules = rules;
+    this.transport.forgetAll();
+    return this.getRules();
   }
 
   async resolveMessage(messageId: string, action: MessageAction, roomId?: string, handle?: string): Promise<ChatMessage> {

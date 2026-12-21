@@ -1,4 +1,4 @@
-import type { AgentRoles, ChatMessage, PeerStatus, Room } from "./types.js";
+import type { AgentRoles, ChatMessage, HubSettings, PeerStatus, Room, RulesInfo } from "./types.js";
 
 export type MessageAction = "release" | "archive" | "assign";
 
@@ -14,6 +14,11 @@ export interface CommandMap {
   set_role_prompt: { params: { roomId: string; handle: string; rolePrompt: string }; result: { room: Room } };
   list_agent_roles: { params: Record<string, never>; result: { roles: AgentRoles } };
   set_agent_role: { params: { agent: string; rolePrompt: string }; result: { roles: AgentRoles } };
+  get_rules: { params: Record<string, never>; result: RulesInfo };
+  set_rules: { params: { rules: string }; result: RulesInfo };
+  reset_rules: { params: Record<string, never>; result: RulesInfo };
+  get_hub_settings: { params: Record<string, never>; result: HubSettings };
+  set_hub_settings: { params: Partial<HubSettings>; result: HubSettings };
   resolve_message: {
     params: { messageId: string; action: MessageAction; roomId?: string; handle?: string };
     result: { message: ChatMessage };
@@ -35,6 +40,11 @@ export const COMMAND_NAMES = [
   "set_role_prompt",
   "list_agent_roles",
   "set_agent_role",
+  "get_rules",
+  "set_rules",
+  "reset_rules",
+  "get_hub_settings",
+  "set_hub_settings",
   "resolve_message",
 ] as const satisfies readonly CommandName[];
 
