@@ -6,6 +6,7 @@ import { keyId, loadOrCreateKeyPair } from "@bot-tavern/secure";
 import { AdminError, adminCall } from "./admin.js";
 import { attach } from "./attach.js";
 import { startDaemon } from "./daemon.js";
+import { errorText, log } from "./log.js";
 import { Network, parseListen } from "./network.js";
 import { type HubPaths, resolvePaths } from "./paths.js";
 import { HubServer } from "./server.js";
@@ -58,12 +59,13 @@ function parse(argv: string[]): Parsed {
 }
 
 async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
+  log("INFO", `bot-tavern-hub ${HUB_VERSION} starting`);
   fs.mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
   const daemon = await startDaemon({
     journalPath: paths.journalPath,
     stateDir: paths.stateDir,
     rolesPath: paths.rolesPath,
-    onError: (error) => console.error("refresh failed:", error),
+    onError: (error) => log("ERROR", `refresh failed: ${errorText(error)}`),
   });
   const server = new HubServer(daemon.hub);
   let network: Network | null = null;
@@ -80,9 +82,9 @@ async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
     throw error;
   }
   fs.writeFileSync(paths.pidPath, `${process.pid}\n`, { mode: 0o600 });
-  console.error(`hub listening on ${paths.socketPath}`);
+  log("INFO", `hub listening on ${paths.socketPath}`);
   if (network && listen) {
-    console.error(`hub listening on ${listen.host}:${network.port} (encrypted), key id ${network.keyId}`);
+    log("INFO", `hub listening on ${listen.host}:${network.port} (encrypted), key id ${network.keyId}`);
   }
   await new Promise<void>((resolve) => {
     process.once("SIGINT", resolve);
@@ -134,7 +136,12 @@ async function main(): Promise<void> {
   }
   const { command, positional, paths, listen } = parse(argv);
   if (command === "run") {
-    await run(paths, listen);
+    try {
+      await run(paths, listen);
+    } catch (error) {
+      log("ERROR", errorText(error));
+      process.exit(1);
+    }
   } else if (command === "attach") {
     await attach({
       socketPath: paths.socketPath,
