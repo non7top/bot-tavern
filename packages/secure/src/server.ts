@@ -1,27 +1,33 @@
 import net from "node:net";
 import { type KeyPair, NkResponder } from "noise-nk";
+import { AUTH_MAX_LINE, type AuthDeps, checkAuth, DENIED } from "./auth.js";
 import { encodeFrame, FrameSplitter } from "./frames.js";
 import { type ChannelHandlers, Link, type SecureChannel } from "./link.js";
 import { OP_HELLO, OP_KEY } from "./wire.js";
 
 export interface PeerInfo {
   address: string;
+  /** The paired client's name, from its verified credentials. */
+  client: string;
 }
 
 export interface SecureListenerOptions {
   staticKey: KeyPair;
-  /** Called once per finished handshake; returns the handlers for that channel. */
+  /** Every channel must present a paired client's token, or an unspent enrollment code, as its first line. */
+  auth: AuthDeps;
+  /** Called once per authenticated channel; returns the handlers for it. */
   onChannel(channel: SecureChannel, peer: PeerInfo): ChannelHandlers;
-  /** A connection that has not finished the handshake by then is dropped. */
+  /** A connection that has not finished the handshake and authentication by then is dropped. */
   handshakeTimeoutMs?: number;
-  /** Connections still in the handshake; more than this are refused. */
+  /** Connections still in the handshake or authentication; more than this are refused. */
   maxPending?: number;
 }
 
-/** Accepts TCP connections and only ever hands out channels that completed a Noise NK handshake with the hub's key. */
+/** Accepts TCP connections and only ever hands out channels that completed a Noise NK handshake and authenticated. */
 export class SecureListener {
   private server: net.Server | null = null;
   private readonly sockets = new Set<net.Socket>();
+  private readonly clients = new Map<Link, string>();
   private pending = 0;
 
   constructor(private readonly options: SecureListenerOptions) {}
@@ -38,6 +44,15 @@ export class SecureListener {
     });
     this.server = server;
     return (server.address() as net.AddressInfo).port;
+  }
+
+  /** Drops every open channel of a client, for example one that was just revoked. */
+  disconnectClient(name: string): void {
+    for (const [link, client] of this.clients) {
+      if (client === name) {
+        link.close();
+      }
+    }
   }
 
   async close(): Promise<void> {
@@ -57,10 +72,10 @@ export class SecureListener {
     }
     this.pending++;
     this.sockets.add(socket);
-    let handshaking = true;
-    const leaveHandshake = () => {
-      if (handshaking) {
-        handshaking = false;
+    let waiting = true;
+    const leavePending = () => {
+      if (waiting) {
+        waiting = false;
         this.pending--;
         socket.setTimeout(0);
       }
@@ -68,7 +83,7 @@ export class SecureListener {
     socket.setTimeout(this.options.handshakeTimeoutMs ?? 10000, () => socket.destroy());
     socket.on("error", () => socket.destroy());
     socket.once("close", () => {
-      leaveHandshake();
+      leavePending();
       this.sockets.delete(socket);
     });
 
@@ -86,7 +101,7 @@ export class SecureListener {
         if (link) {
           link.receive(body);
         } else {
-          link = this.first(socket, body, leaveHandshake);
+          link = this.first(socket, body, leavePending);
           if (!link) {
             return;
           }
@@ -96,7 +111,7 @@ export class SecureListener {
   }
 
   /** The first frame is either a request for the public key or message 1 of the handshake. */
-  private first(socket: net.Socket, body: Buffer, leaveHandshake: () => void): Link | null {
+  private first(socket: net.Socket, body: Buffer, leavePending: () => void): Link | null {
     const op = body[0];
     if (op === OP_KEY) {
       socket.end(encodeFrame(Buffer.concat([Buffer.from([OP_KEY]), this.options.staticKey.publicKey])));
@@ -117,14 +132,45 @@ export class SecureListener {
       return null;
     }
     socket.write(encodeFrame(reply));
-    leaveHandshake();
-    const peer = { address: socket.remoteAddress ?? "unknown" };
-    const handlers: ChannelHandlers = { onLine: () => undefined, onClose: () => undefined };
-    const link = new Link(socket, responder.complete, {
-      onLine: (line) => handlers.onLine(line),
-      onClose: (reason) => handlers.onClose(reason),
-    });
-    Object.assign(handlers, this.options.onChannel(link, peer));
+
+    const address = socket.remoteAddress ?? "unknown";
+    let handlers: ChannelHandlers = {
+      onLine: (line) => this.authenticate(link, line, address, leavePending, (next) => {
+        handlers = next;
+      }),
+      onClose: () => undefined,
+    };
+    const link: Link = new Link(
+      socket,
+      responder.complete,
+      {
+        onLine: (line) => handlers.onLine(line),
+        onClose: (reason) => {
+          this.clients.delete(link);
+          handlers.onClose(reason);
+        },
+      },
+      AUTH_MAX_LINE,
+    );
     return link;
+  }
+
+  private authenticate(
+    link: Link,
+    line: string,
+    address: string,
+    leavePending: () => void,
+    adopt: (handlers: ChannelHandlers) => void,
+  ): void {
+    const result = checkAuth(line, this.options.auth);
+    if (!result) {
+      link.endWith(DENIED);
+      return;
+    }
+    leavePending();
+    link.liftLineLimit();
+    this.clients.set(link, result.client);
+    link.write(result.reply);
+    adopt(this.options.onChannel(link, { address, client: result.client }));
   }
 }
