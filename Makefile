@@ -7,7 +7,7 @@ RUN_FLAGS ?=
 COMPOSE := docker compose
 RUN := $(COMPOSE) run --rm $(RUN_FLAGS)
 
-.PHONY: help image install lock npm lint typecheck test check build stop destroy
+.PHONY: help image install lock npm lint typecheck test check build pack-hub stop destroy
 
 help: ## Show this help
 	@grep -hE '^[a-z][a-z-]*:.*?## ' $(MAKEFILE_LIST) \
@@ -38,6 +38,9 @@ check: lint typecheck test ## Lint, type-check and test
 
 build: ## Compile every workspace
 	$(RUN) dev npm run build
+
+pack-hub: ## Build the single-file hub tarball into pack/ (VERSION=x.y.z overrides the root version)
+	$(RUN) dev npm run pack:hub $(if $(VERSION),-- --version $(VERSION))
 
 stop: ## Stop and remove the containers
 	$(COMPOSE) down
