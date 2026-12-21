@@ -87,12 +87,24 @@ describe("defaultSettings", () => {
 describe("toEndpoint", () => {
   it("spawns attach where the hub runs, fetching the hub with npx", () => {
     expect(toEndpoint({ kind: "local" }, SOCK)).toEqual({ kind: "spawn", command: "npx", args: ["--yes", "bot-tavern-hub", "attach"] });
+  });
+
+  it("runs attach in WSL through a login shell, because wsl.exe -e has no shell and so no version manager on PATH", () => {
     expect(toEndpoint({ kind: "wsl", distro: "Debian" }, SOCK)).toEqual({
       kind: "spawn",
       command: "wsl.exe",
-      args: ["-d", "Debian", "-e", "npx", "--yes", "bot-tavern-hub", "attach"],
+      args: ["-d", "Debian", "-e", "bash", "-lc", "exec npx --yes bot-tavern-hub attach"],
     });
-    expect(toEndpoint({ kind: "wsl" }, SOCK)).toMatchObject({ args: ["-e", "npx", "--yes", "bot-tavern-hub", "attach"] });
+    expect(toEndpoint({ kind: "wsl" }, SOCK)).toMatchObject({ args: ["-e", "bash", "-lc", "exec npx --yes bot-tavern-hub attach"] });
+  });
+
+  it("starts WSL as the chosen user, because wsl.exe otherwise logs in as the distribution's default user", () => {
+    expect(toEndpoint({ kind: "wsl", distro: "Debian", user: "alice" }, SOCK)).toMatchObject({
+      args: ["-d", "Debian", "-u", "alice", "-e", "bash", "-lc", "exec npx --yes bot-tavern-hub attach"],
+    });
+    expect(toEndpoint({ kind: "wsl", user: "alice" }, SOCK)).toMatchObject({ args: ["-u", "alice", "-e", "bash", "-lc", "exec npx --yes bot-tavern-hub attach"] });
+    expect(parseSettings({ endpoint: { kind: "wsl", distro: "Debian", user: "alice" } }).endpoint).toEqual({ kind: "wsl", distro: "Debian", user: "alice" });
+    expect(() => parseSettings({ endpoint: { kind: "wsl", user: "-u" } })).toThrow(SettingsError);
   });
 
   it("runs ssh without a terminal or a password prompt", () => {

@@ -13,6 +13,7 @@ export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Pr
   const network = initial.endpoint.kind === "network" ? initial.endpoint : null;
   const [kind, setKind] = useState<EndpointSetting["kind"]>(initial.endpoint.kind);
   const [distro, setDistro] = useState(initial.endpoint.kind === "wsl" ? (initial.endpoint.distro ?? "") : "");
+  const [wslUser, setWslUser] = useState(initial.endpoint.kind === "wsl" ? (initial.endpoint.user ?? "") : "");
   const [host, setHost] = useState(initial.endpoint.kind === "ssh" ? initial.endpoint.host : "");
   const [socket, setSocket] = useState(initial.endpoint.kind === "socket" ? initial.endpoint.path : "");
   const [netHost, setNetHost] = useState(network?.host ?? "");
@@ -25,7 +26,7 @@ export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Pr
   const build = (): EndpointSetting => {
     switch (kind) {
       case "wsl":
-        return distro ? { kind, distro } : { kind };
+        return { kind, ...(distro ? { distro } : {}), ...(wslUser ? { user: wslUser } : {}) };
       case "ssh":
         return { kind, host };
       case "socket":
@@ -64,10 +65,16 @@ export function SettingsDialog({ initial, problem, onSave, onPair, onClose }: Pr
           </select>
         </label>
         {kind === "wsl" && (
-          <label>
-            Distribution (optional)
-            <input value={distro} onChange={(event) => setDistro(event.target.value)} />
-          </label>
+          <>
+            <label>
+              Distribution (empty: the default one)
+              <input value={distro} onChange={(event) => setDistro(event.target.value)} />
+            </label>
+            <label>
+              User (empty: that distribution's default user)
+              <input value={wslUser} onChange={(event) => setWslUser(event.target.value)} />
+            </label>
+          </>
         )}
         {kind === "ssh" && (
           <label>

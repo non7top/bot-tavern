@@ -6,7 +6,7 @@ export type NetworkSetting = { kind: "network"; host: string; port: number; clie
 export type EndpointSetting =
   | { kind: "direct" }
   | { kind: "local" }
-  | { kind: "wsl"; distro?: string }
+  | { kind: "wsl"; distro?: string; user?: string }
   | { kind: "ssh"; host: string }
   | { kind: "socket"; path: string }
   | NetworkSetting;
@@ -99,7 +99,11 @@ export function parseSettings(raw: unknown): Settings {
       return { endpoint: { kind: "local" } };
     case "wsl":
       return {
-        endpoint: endpoint.distro === undefined ? { kind: "wsl" } : { kind: "wsl", distro: safeName(endpoint.distro, "the distro") },
+        endpoint: {
+          kind: "wsl",
+          ...(endpoint.distro === undefined ? {} : { distro: safeName(endpoint.distro, "the distro") }),
+          ...(endpoint.user === undefined ? {} : { user: safeName(endpoint.user, "the user") }),
+        },
       };
     case "ssh":
       return { endpoint: { kind: "ssh", host: safeName(endpoint.host, "the host") } };
@@ -133,7 +137,8 @@ export function toEndpoint(setting: EndpointSetting, directSocket: string, pairi
       return {
         kind: "spawn",
         command: "wsl.exe",
-        args: [...(setting.distro ? ["-d", setting.distro] : []), "-e", ...HUB_COMMAND],
+        // wsl.exe -e runs no shell, so a node installed through a version manager is not on PATH; a login shell finds it.
+        args: [...(setting.distro ? ["-d", setting.distro] : []), ...(setting.user ? ["-u", setting.user] : []), "-e", "bash", "-lc", `exec ${HUB_COMMAND.join(" ")}`],
       };
     case "ssh":
       return { kind: "spawn", command: "ssh", args: ["-T", "-o", "BatchMode=yes", setting.host, ...HUB_COMMAND] };
