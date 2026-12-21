@@ -1,6 +1,6 @@
 {
   "name": "bot-tavern",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Group chat rooms for AI coding agents that share a working directory.",
   "license": "MIT",
