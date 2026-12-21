@@ -279,6 +279,70 @@ describe("agent roles", () => {
   });
 });
 
+describe("hub settings", () => {
+  let savedSettings: { batchUnaddressed: boolean }[];
+  let settingsHub: Hub;
+  let settingsTransport: FakeTransport;
+
+  beforeEach(async () => {
+    savedSettings = [];
+    settingsTransport = new FakeTransport();
+    sessions = [session("alpha", 10), session("beta", 11), session("gamma", 12)];
+    settingsHub = new Hub({
+      journalPath: ":memory:",
+      selfPid: SELF,
+      scan: () => sessions,
+      transport: settingsTransport,
+      parentOf: () => null,
+      saveSettings: (settings) => savedSettings.push(settings),
+    });
+    await settingsHub.refresh();
+  });
+
+  afterEach(() => settingsHub.close());
+
+  it("starts with batching off, so every message still wakes everyone", async () => {
+    expect(settingsHub.getSettings()).toEqual({ batchUnaddressed: false });
+    await settingsHub.onInbound(frame(10, "@beta question"));
+    expect(settingsTransport.to("gamma")).toHaveLength(1);
+  });
+
+  it("saves a change at once, and a message for someone else then waits for the next one that is for the peer", async () => {
+    expect(settingsHub.setSettings({ batchUnaddressed: true })).toEqual({ batchUnaddressed: true });
+    expect(savedSettings).toEqual([{ batchUnaddressed: true }]);
+    await settingsHub.onInbound(frame(10, "@beta question"));
+    expect(settingsTransport.to("beta")).toHaveLength(1);
+    expect(settingsTransport.to("gamma")).toHaveLength(0);
+    await settingsHub.sendUserMessage(ROOM, "everyone, status?");
+    const text = settingsTransport.to("gamma")[0] ?? "";
+    expect(text).toContain("Earlier in the room, not addressed to you:");
+    expect(text).toContain("[From: alpha -> @beta] @beta question");
+    expect(text.endsWith("[From: user -> @all] everyone, status?")).toBe(true);
+  });
+
+  it("changes only what is given and refuses a value that is not a boolean", () => {
+    settingsHub.setSettings({});
+    expect(savedSettings).toEqual([{ batchUnaddressed: false }]);
+    expect(() => settingsHub.setSettings({ batchUnaddressed: "yes" as unknown as boolean })).toThrow("true or false");
+    expect(settingsHub.getSettings().batchUnaddressed).toBe(false);
+  });
+
+  it("keeps the old settings when saving fails", () => {
+    const failing = new Hub({
+      journalPath: ":memory:",
+      selfPid: SELF,
+      scan: () => sessions,
+      transport: settingsTransport,
+      saveSettings: () => {
+        throw new Error("disk full");
+      },
+    });
+    expect(() => failing.setSettings({ batchUnaddressed: true })).toThrow("disk full");
+    expect(failing.getSettings().batchUnaddressed).toBe(false);
+    failing.close();
+  });
+});
+
 describe("room rules", () => {
   let saved: (string | null)[];
   let rulesHub: Hub;

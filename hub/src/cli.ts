@@ -66,6 +66,7 @@ async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
     stateDir: paths.stateDir,
     rolesPath: paths.rolesPath,
     rulesPath: paths.rulesPath,
+    settingsPath: paths.settingsPath,
     onError: (error) => log("ERROR", `refresh failed: ${errorText(error)}`),
   });
   const server = new HubServer(daemon.hub);

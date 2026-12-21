@@ -115,7 +115,7 @@ export function App() {
             Connection
           </button>
           <button type="button" disabled={!connected} onClick={() => setShowRules(true)}>
-            Room rules
+            Room settings
           </button>
         </div>
         <div className="about">

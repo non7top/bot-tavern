@@ -117,7 +117,7 @@ export class Journal {
   }
 
   setDelivery(id: string, handle: string, status: DeliveryStatus, error: string | null = null, now = Date.now()): void {
-    const counted = status === "pending" ? 0 : 1;
+    const counted = status === "pending" || status === "queued" ? 0 : 1;
     this.db
       .prepare(
         `INSERT INTO deliveries (inbound_id, handle, status, attempts, error, updated_at)

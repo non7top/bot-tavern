@@ -12,6 +12,8 @@ import type { RoomState } from "./room.js";
 
 export interface Transport {
   send(peer: PeerInfo, text: string): Promise<void>;
+  /** Keeps a message for the peer's next delivery instead of waking it; `sent` runs once it has gone out with that delivery. */
+  defer?(peer: PeerInfo, text: string, sent: () => void): void;
 }
 
 export interface RouterEvents {
@@ -35,6 +37,8 @@ export class Router {
     private readonly transport: Transport,
     private readonly events: RouterEvents = {},
     private readonly clock: () => number = Date.now,
+    /** When on, a message aimed at someone else rides with the peer's next delivery instead of waking it. */
+    private readonly batchUnaddressed: () => boolean = () => false,
   ) {}
 
   /** Journals the message first; every outcome after that is a state change on the journal row. */
@@ -85,12 +89,12 @@ export class Router {
       }
       pausedNow = room.paused;
     }
-    const todo = message.deliveries.filter((d) => d.status !== "delivered");
+    const todo = message.deliveries.filter((d) => d.status !== "delivered" && d.status !== "queued");
     await Promise.all(
       todo.map(async (d) => {
         const peer = room.peers.get(d.handle);
         if (peer) {
-          await this.deliver(id, peer, this.textFor(message, peer));
+          await this.deliver(id, peer, message);
         }
       }),
     );
@@ -140,7 +144,7 @@ export class Router {
       pausedNow = room.paused;
     }
     const routed = this.mustGet(id);
-    await Promise.all(recipients.map((peer) => this.deliver(id, peer, this.textFor(routed, peer))));
+    await Promise.all(recipients.map((peer) => this.deliver(id, peer, routed)));
     this.settle(id, note);
     const result = this.announce(id, announceAs);
     if (pausedNow) {
@@ -149,14 +153,16 @@ export class Router {
     return result;
   }
 
-  private textFor(message: ChatMessage, peer: PeerInfo): string {
+  private async deliver(id: string, peer: PeerInfo, message: ChatMessage): Promise<void> {
     const addressed = message.target === ALL_HANDLE || message.target === peer.handle;
-    return formatDelivery(message.sender.handle, message.target, message.content, addressed);
-  }
-
-  private async deliver(id: string, peer: PeerInfo, text: string): Promise<void> {
+    const text = formatDelivery(message.sender.handle, message.target, message.content, addressed);
     if (peer.muted) {
       this.journal.setDelivery(id, peer.handle, "pending");
+      return;
+    }
+    if (!addressed && this.batchUnaddressed() && this.transport.defer) {
+      this.journal.setDelivery(id, peer.handle, "queued");
+      this.transport.defer(peer, text, () => this.journal.setDelivery(id, peer.handle, "delivered", null, this.clock()));
       return;
     }
     try {

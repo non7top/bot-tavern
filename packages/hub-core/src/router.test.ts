@@ -237,6 +237,76 @@ describe("loop guard", () => {
   });
 });
 
+describe("batching messages that are not for a peer", () => {
+  class DeferringTransport extends FakeTransport {
+    deferred: { to: string; text: string; sent: () => void }[] = [];
+
+    defer(peer: PeerInfo, text: string, sent: () => void): void {
+      this.deferred.push({ to: peer.handle, text, sent });
+    }
+  }
+
+  let batching: DeferringTransport;
+  let batchingOn: boolean;
+  const deferredFor = (handle: string) => batching.deferred.filter((d) => d.to === handle).map((d) => d.text);
+
+  beforeEach(() => {
+    batching = new DeferringTransport();
+    batchingOn = true;
+    router = new Router(journal, batching, {}, Date.now, () => batchingOn);
+  });
+
+  it("sends the addressed peer at once and keeps the message for the others", async () => {
+    const message = await send(agent("alpha"), "@beta what do you think?");
+    expect(batching.sent.map((s) => s.to)).toEqual(["beta"]);
+    expect(deferredFor("gamma")).toEqual([expect.stringContaining("not addressed to you")]);
+    expect(message.state).toBe("routed");
+    expect(message.deliveries).toEqual([
+      { handle: "beta", status: "delivered", attempts: 1, error: null },
+      { handle: "gamma", status: "queued", attempts: 0, error: null },
+    ]);
+  });
+
+  it("marks a kept message delivered once it has gone out with the peer's next delivery", async () => {
+    const message = await send(agent("alpha"), "@user a question");
+    expect(batching.sent).toEqual([]);
+    expect(journal.get(message.id)?.deliveries.map((d) => d.status)).toEqual(["queued", "queued"]);
+    for (const entry of batching.deferred.filter((d) => d.to === "beta")) {
+      entry.sent();
+    }
+    expect(journal.get(message.id)?.deliveries.map((d) => `${d.handle}:${d.status}`)).toEqual(["beta:delivered", "gamma:queued"]);
+  });
+
+  it("still wakes everyone for a message to all", async () => {
+    await send(user, "hello everyone");
+    expect(batching.sent.map((s) => s.to).sort()).toEqual(["alpha", "beta", "gamma"]);
+    expect(batching.deferred).toEqual([]);
+  });
+
+  it("keeps the old behaviour while the option is off", async () => {
+    batchingOn = false;
+    await send(agent("alpha"), "@beta what do you think?");
+    expect(batching.sent.map((s) => s.to)).toEqual(["beta", "gamma"]);
+    expect(batching.deferred).toEqual([]);
+  });
+
+  it("falls back to sending when the transport cannot keep messages", async () => {
+    router = new Router(journal, transport, {}, Date.now, () => true);
+    await send(agent("alpha"), "@beta what do you think?");
+    expect(sentTo("gamma")).toHaveLength(1);
+  });
+
+  it("holds a message for a muted peer as before, and does not retry a queued one", async () => {
+    room.peers.set("gamma", { ...peer("gamma"), muted: true });
+    const message = await send(agent("alpha"), "@beta question");
+    expect(message.state).toBe("held");
+    room.peers.set("gamma", peer("gamma"));
+    await router.redeliver(message.id, room);
+    expect(batching.deferred.filter((d) => d.to === "gamma")).toHaveLength(1);
+    expect(journal.get(message.id)?.deliveries.find((d) => d.handle === "gamma")?.status).toBe("queued");
+  });
+});
+
 function journalNote(message: ChatMessage): string | null {
   return journal.note(message.id);
 }

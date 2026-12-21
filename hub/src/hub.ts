@@ -4,6 +4,7 @@ import {
   type EventMap,
   type EventName,
   HUB_PEER_NAME,
+  type HubSettings,
   type MessageAction,
   type PeerInfo,
   type Room,
@@ -14,6 +15,7 @@ import {
 import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub-core";
 import { DEFAULT_RULES, PreludeTransport } from "./prelude.js";
 import { MAX_RULES_LENGTH } from "./rules.js";
+import { DEFAULT_HUB_SETTINGS } from "./settings.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import { type InboundFacts, procParent, resolveSender } from "./sender.js";
 import { HUB_VERSION } from "./version.js";
@@ -47,6 +49,9 @@ export interface HubOptions {
   /** The user's own room rules, when there are any, and where to keep a change (null puts the built-in rules back). */
   rules?: string | null;
   saveRules?: (rules: string | null) => void;
+  /** Hub-wide delivery options and where to keep a change; every option is off when omitted. */
+  settings?: HubSettings;
+  saveSettings?: (settings: HubSettings) => void;
   /** A verified sender missing from the registry is usually a session that registered a moment ago. */
   resolveRetry?: { attempts: number; delayMs: number };
 }
@@ -66,10 +71,12 @@ export class Hub {
   private readonly transport: PreludeTransport;
   private readonly listeners = new Set<(event: HubEvent) => void>();
   private customRules: string | null;
+  private settings: HubSettings;
 
   constructor(private readonly options: HubOptions) {
     this.version = options.version ?? HUB_VERSION;
     this.customRules = options.rules ?? null;
+    this.settings = { ...DEFAULT_HUB_SETTINGS, ...options.settings };
     this.journal = new Journal(options.journalPath);
     this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns, agentRoles: options.agentRoles });
     this.transport = new PreludeTransport(
@@ -77,11 +84,17 @@ export class Hub {
       (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? [],
       () => this.customRules ?? DEFAULT_RULES,
     );
-    this.router = new Router(this.journal, this.transport, {
-      created: (message) => this.emit({ name: "message_created", params: { message } }),
-      updated: (message) => this.emit({ name: "message_updated", params: { message } }),
-      paused: (roomId) => this.emit({ name: "room_paused", params: { roomId } }),
-    });
+    this.router = new Router(
+      this.journal,
+      this.transport,
+      {
+        created: (message) => this.emit({ name: "message_created", params: { message } }),
+        updated: (message) => this.emit({ name: "message_updated", params: { message } }),
+        paused: (roomId) => this.emit({ name: "room_paused", params: { roomId } }),
+      },
+      Date.now,
+      () => this.settings.batchUnaddressed,
+    );
   }
 
   subscribe(listener: (event: HubEvent) => void): () => void {
@@ -204,6 +217,21 @@ export class Hub {
     this.options.saveAgentRoles?.(roles);
     this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
     return roles;
+  }
+
+  getSettings(): HubSettings {
+    return { ...this.settings };
+  }
+
+  /** Only the options given change. Saved first, so a failed write leaves them as they were. */
+  setSettings(change: Partial<HubSettings>): HubSettings {
+    if (change.batchUnaddressed !== undefined && typeof change.batchUnaddressed !== "boolean") {
+      throw new HubError(ERR_INVALID, "batchUnaddressed must be true or false");
+    }
+    const next = { ...this.settings, ...(change.batchUnaddressed === undefined ? {} : { batchUnaddressed: change.batchUnaddressed }) };
+    this.options.saveSettings?.(next);
+    this.settings = next;
+    return this.getSettings();
   }
 
   getRules(): RulesInfo {
