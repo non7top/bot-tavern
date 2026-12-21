@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { HubServer, resolvePaths, startDaemon } from "@bot-tavern/hub";
+import { resolvePaths } from "@bot-tavern/hub/paths";
 import type { Running } from "./direct.js";
 
 /** Same paths as the `bot-tavern-hub` daemon, so a hub already running there makes this fail instead of splitting the journal. */
@@ -7,7 +7,12 @@ export function inProcessPaths() {
   return resolvePaths();
 }
 
-export async function launchInProcessHub(): Promise<Running> {
+export async function launchInProcessHub(platform: string = process.platform): Promise<Running> {
+  if (platform === "win32") {
+    throw new Error("the hub inside the app needs Linux or macOS; choose WSL or ssh in the settings");
+  }
+  // Loaded here, not at the top: the hub needs a native module that does not exist on Windows, and the app must still start there.
+  const { HubServer, startDaemon } = await import("@bot-tavern/hub");
   const paths = inProcessPaths();
   fs.mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
   const daemon = await startDaemon({ journalPath: paths.journalPath, stateDir: paths.stateDir });
