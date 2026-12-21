@@ -85,6 +85,8 @@ async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
   log("INFO", `hub listening on ${paths.socketPath}`);
   if (network && listen) {
     log("INFO", `hub listening on ${listen.host}:${network.port} (encrypted), key id ${network.keyId}`);
+  } else {
+    log("INFO", "no network port: add --listen HOST:PORT to accept encrypted connections from other machines");
   }
   await new Promise<void>((resolve) => {
     process.once("SIGINT", resolve);
