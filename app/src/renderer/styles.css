@@ -102,6 +102,14 @@ button:disabled {
   border-top: 1px solid var(--line);
 }
 
+.about {
+  padding: 8px 16px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
 .connection.connected > span {
   color: var(--good);
 }

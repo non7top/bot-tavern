@@ -1,6 +1,8 @@
 # Every target runs in a disposable container; nothing needs node or npm on the host.
 export DOCKER_UID ?= $(shell id -u)
 export DOCKER_GID ?= $(shell id -g)
+# Shown next to the version in the app and the hub, so a build can be traced to its commit.
+export BOT_TAVERN_BUILD_REF ?= $(shell git describe --always --dirty --abbrev=8 2>/dev/null || echo unknown)
 
 # Pass RUN_FLAGS=-T when there is no terminal (CI, scripts).
 RUN_FLAGS ?=

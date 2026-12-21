@@ -16,6 +16,7 @@ const api: TavernApi = {
   getState: () => ipcRenderer.invoke(IPC.getState),
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   setSettings: (settings) => ipcRenderer.invoke(IPC.setSettings, settings),
+  getInfo: () => ipcRenderer.invoke(IPC.getInfo),
 };
 
 contextBridge.exposeInMainWorld("tavern", api);

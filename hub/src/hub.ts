@@ -14,6 +14,7 @@ import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub
 import { PreludeTransport } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import { type InboundFacts, procParent, resolveSender } from "./sender.js";
+import { HUB_VERSION } from "./version.js";
 
 export type HubEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[EventName];
 
@@ -36,6 +37,8 @@ export interface HubOptions {
   transport: Transport;
   parentOf?: (pid: number) => number | null;
   maxAutoTurns?: number;
+  /** What the hub reports as its version; the packed hub's own stamp when omitted. */
+  version?: string;
   /** The default role per agent label, and where to keep a change. */
   agentRoles?: AgentRoles;
   saveAgentRoles?: (roles: AgentRoles) => void;
@@ -53,11 +56,13 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export class Hub {
   readonly journal: Journal;
   readonly registry: Registry;
+  readonly version: string;
   private readonly router: Router;
   private readonly transport: PreludeTransport;
   private readonly listeners = new Set<(event: HubEvent) => void>();
 
   constructor(private readonly options: HubOptions) {
+    this.version = options.version ?? HUB_VERSION;
     this.journal = new Journal(options.journalPath);
     this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns, agentRoles: options.agentRoles });
     this.transport = new PreludeTransport(options.transport, (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? []);

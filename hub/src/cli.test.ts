@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -58,6 +58,14 @@ afterEach(async () => {
   }
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(project, { recursive: true, force: true });
+});
+
+describe("bot-tavern-hub version", () => {
+  it("prints its version without starting anything, for both spellings", () => {
+    for (const argument of ["version", "--version"]) {
+      expect(execFileSync(process.execPath, [CLI, argument], { encoding: "utf8" })).toBe("bot-tavern-hub dev\n");
+    }
+  });
 });
 
 describe("bot-tavern-hub attach", () => {

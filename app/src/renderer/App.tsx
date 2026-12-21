@@ -1,6 +1,8 @@
 import type { Room } from "@bot-tavern/protocol";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
+import { aboutLines } from "./about.js";
 import { Composer } from "./Composer.js";
 import { Feed } from "./Feed.js";
 import { SettingsDialog } from "./Settings.js";
@@ -59,8 +61,10 @@ export function App() {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [settings, setSettings] = useState<{ settings: Settings; problem: string | null } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [info, setInfo] = useState<AppInfo | null>(null);
 
   useEffect(() => {
+    void window.tavern.getInfo().then(setInfo);
     void window.tavern.getSettings().then((loaded) => {
       setSettings(loaded);
       setShowSettings(loaded.problem !== null);
@@ -68,6 +72,7 @@ export function App() {
   }, []);
 
   const connected = state.connection.state === "connected";
+  const about = aboutLines(info, state.connection.hubVersion, connected);
   const room = state.rooms.find((r) => r.id === state.selected) ?? null;
   const selected = state.selected;
 
@@ -107,6 +112,10 @@ export function App() {
           <button type="button" onClick={() => setShowSettings(true)}>
             Connection
           </button>
+        </div>
+        <div className="about">
+          <div>{about.app}</div>
+          <div>{about.hub}</div>
         </div>
       </aside>
       <main>

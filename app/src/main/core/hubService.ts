@@ -7,11 +7,12 @@ export interface HubClientLike {
   call(method: CommandName, params: never): Promise<unknown>;
   on(name: EventName, handler: (params: never) => void): () => void;
   onState(handler: (state: ConnectionState, detail?: string) => void): () => void;
+  readonly hubVersion?: string | null;
 }
 
 export interface Sink {
   event(name: EventName, params: unknown): void;
-  state(state: ConnectionState, detail?: string): void;
+  state(state: ConnectionState, detail?: string, hubVersion?: string): void;
 }
 
 const allowed: ReadonlySet<string> = new Set(COMMAND_NAMES);
@@ -38,7 +39,7 @@ export class HubService {
     this.client = client;
     // Late events from a replaced client must not reach the windows.
     const current = () => generation === this.generation;
-    client.onState((state, detail) => current() && this.sink.state(state, detail));
+    client.onState((state, detail) => current() && this.sink.state(state, detail, client.hubVersion ?? undefined));
     for (const name of EVENT_NAMES) {
       client.on(name, (params) => current() && this.sink.event(name, params));
     }

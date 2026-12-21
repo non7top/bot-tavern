@@ -56,11 +56,11 @@ type Handlers = {
 
 /** One entry per protocol command; the type makes a missing or mistyped one a compile error. */
 const handlers: Handlers = {
-  authenticate: (_hub, p) => {
+  authenticate: (hub, p) => {
     if (int(p, "protocol") !== PROTOCOL_VERSION) {
       throw invalid(`this hub speaks protocol ${PROTOCOL_VERSION}`);
     }
-    return { hubName: HUB_PEER_NAME };
+    return { hubName: HUB_PEER_NAME, hubVersion: hub.version };
   },
   list_rooms: (hub) => ({ rooms: hub.listRooms() }),
   list_messages: (hub, p) => ({ messages: hub.listMessages(str(p, "roomId"), optInt(p, "before"), optInt(p, "limit")) }),

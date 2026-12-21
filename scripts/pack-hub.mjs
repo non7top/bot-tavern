@@ -15,6 +15,9 @@ if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
   throw new Error(`not a version: ${version}`);
 }
 
+const ref = process.env.BOT_TAVERN_BUILD_REF;
+const label = ref ? `${version} (${ref})` : version;
+
 const stage = path.join(root, "pack", "hub");
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
@@ -27,6 +30,7 @@ await build({
   format: "esm",
   target: "node22",
   external: ["claude-chatter"],
+  define: { __HUB_VERSION__: JSON.stringify(label) },
   legalComments: "none",
 });
 fs.chmodSync(path.join(stage, "cli.js"), 0o755);

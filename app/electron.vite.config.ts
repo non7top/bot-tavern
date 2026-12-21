@@ -9,6 +9,7 @@ const native = [/^so-peercred(\/|$)/];
 
 export default defineConfig({
   main: {
+    define: { __BUILD_REF__: JSON.stringify(process.env.BOT_TAVERN_BUILD_REF || "dev") },
     build: {
       externalizeDeps: false,
       rollupOptions: { input: { index: "src/main/index.ts" }, external: [...external, ...native] },

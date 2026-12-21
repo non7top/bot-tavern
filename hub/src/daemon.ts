@@ -10,6 +10,8 @@ export interface DaemonOptions {
   stateDir: string;
   /** Where the per-agent default roles are kept; without it the built-in defaults apply and changes are not saved. */
   rolesPath?: string;
+  /** Reported to clients as the hub's version. */
+  version?: string;
   pollMs?: number;
   onError?: (error: unknown) => void;
 }
@@ -39,6 +41,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   hub = new Hub({
     journalPath: options.journalPath,
     selfPid: process.pid,
+    version: options.version,
     scan: () => scanSessions(client.sessions_dir),
     transport: new ChatterTransport(client),
     agentRoles: rolesPath ? loadAgentRoles(rolesPath) : { ...DEFAULT_AGENT_ROLES },
