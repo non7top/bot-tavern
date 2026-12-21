@@ -2,37 +2,60 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keyId, loadOrCreateKeyPair } from "@bot-tavern/secure";
+import { AdminError, adminCall } from "./admin.js";
 import { attach } from "./attach.js";
 import { startDaemon } from "./daemon.js";
+import { Network, parseListen } from "./network.js";
 import { type HubPaths, resolvePaths } from "./paths.js";
 import { HubServer } from "./server.js";
 
 const USAGE = `usage: bot-tavern-hub <command> [--socket PATH] [--state-dir DIR]
 
-  run      start the hub and listen on the local socket
-  attach   bridge stdin/stdout to the hub's socket, starting the hub if needed
+  run [--listen HOST:PORT]   start the hub on the local socket; with --listen, also on an encrypted network port
+  attach                     bridge stdin/stdout to the hub's socket, starting the hub if needed
+  id                         print the hub key id a client types to trust this hub
+  pair NAME                  print a one-time code that pairs a client called NAME (the hub must run with --listen)
+  clients                    list paired clients
+  revoke NAME                unpair a client and drop its connections
 `;
 
-function parse(argv: string[]): { command: string | undefined; paths: HubPaths } {
-  const [command, ...rest] = argv;
-  const env = { ...process.env };
-  for (let i = 0; i < rest.length; i += 2) {
-    const value = rest[i + 1];
-    if (!value) {
-      throw new Error(`${rest[i]} needs a value`);
-    }
-    if (rest[i] === "--socket") {
-      env.BOT_TAVERN_SOCKET = value;
-    } else if (rest[i] === "--state-dir") {
-      env.BOT_TAVERN_STATE_DIR = value;
-    } else {
-      throw new Error(`unknown option ${rest[i]}`);
-    }
-  }
-  return { command, paths: resolvePaths(env) };
+interface Parsed {
+  command: string | undefined;
+  positional: string[];
+  paths: HubPaths;
+  listen: { host: string; port: number } | null;
 }
 
-async function run(paths: HubPaths): Promise<void> {
+function parse(argv: string[]): Parsed {
+  const [command, ...rest] = argv;
+  const env = { ...process.env };
+  const positional: string[] = [];
+  let listen: Parsed["listen"] = null;
+  for (let i = 0; i < rest.length; i++) {
+    const option = rest[i] as string;
+    if (!option.startsWith("--")) {
+      positional.push(option);
+      continue;
+    }
+    const value = rest[++i];
+    if (!value) {
+      throw new Error(`${option} needs a value`);
+    }
+    if (option === "--socket") {
+      env.BOT_TAVERN_SOCKET = value;
+    } else if (option === "--state-dir") {
+      env.BOT_TAVERN_STATE_DIR = value;
+    } else if (option === "--listen") {
+      listen = parseListen(value);
+    } else {
+      throw new Error(`unknown option ${option}`);
+    }
+  }
+  return { command, positional, paths: resolvePaths(env), listen };
+}
+
+async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
   fs.mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
   const daemon = await startDaemon({
     journalPath: paths.journalPath,
@@ -40,19 +63,30 @@ async function run(paths: HubPaths): Promise<void> {
     onError: (error) => console.error("refresh failed:", error),
   });
   const server = new HubServer(daemon.hub);
+  let network: Network | null = null;
   try {
     await server.listen(paths.socketPath);
+    if (listen) {
+      network = new Network(server, { ...listen, keyPath: paths.keyPath, clientsPath: paths.clientsPath });
+      await network.start();
+    }
   } catch (error) {
+    await network?.stop();
+    await server.close();
     await daemon.stop();
     throw error;
   }
   fs.writeFileSync(paths.pidPath, `${process.pid}\n`, { mode: 0o600 });
   console.error(`hub listening on ${paths.socketPath}`);
+  if (network && listen) {
+    console.error(`hub listening on ${listen.host}:${network.port} (encrypted), key id ${network.keyId}`);
+  }
   await new Promise<void>((resolve) => {
     process.once("SIGINT", resolve);
     process.once("SIGTERM", resolve);
   });
   fs.rmSync(paths.pidPath, { force: true });
+  await network?.stop();
   await server.close();
   await daemon.stop();
 }
@@ -69,10 +103,30 @@ function startInBackground(paths: HubPaths): void {
   fs.closeSync(log);
 }
 
+/** Talks to the running hub over its local socket; the network port never offers these commands. */
+async function admin(paths: HubPaths, method: string, params: unknown): Promise<unknown> {
+  try {
+    return await adminCall(paths.socketPath, method, params);
+  } catch (error) {
+    if (error instanceof AdminError && error.code === -32601) {
+      throw new Error("the running hub does not accept network clients; restart it with run --listen HOST:PORT");
+    }
+    throw error;
+  }
+}
+
+const needName = (positional: string[], command: string): string => {
+  const name = positional[0];
+  if (!name || positional.length > 1) {
+    throw new Error(`usage: bot-tavern-hub ${command} NAME`);
+  }
+  return name;
+};
+
 async function main(): Promise<void> {
-  const { command, paths } = parse(process.argv.slice(2));
+  const { command, positional, paths, listen } = parse(process.argv.slice(2));
   if (command === "run") {
-    await run(paths);
+    await run(paths, listen);
   } else if (command === "attach") {
     await attach({
       socketPath: paths.socketPath,
@@ -80,6 +134,25 @@ async function main(): Promise<void> {
       output: process.stdout,
       startDaemon: () => startInBackground(paths),
     });
+  } else if (command === "id") {
+    console.log(keyId(loadOrCreateKeyPair(paths.keyPath).publicKey));
+  } else if (command === "pair") {
+    const client = needName(positional, "pair");
+    const issued = (await admin(paths, "pair", { client })) as { code: string; expiresAt: number; keyId: string; host: string; port: number };
+    console.log(`pairing code for ${client}: ${issued.code}`);
+    console.log(`valid until ${new Date(issued.expiresAt).toISOString()}, 3 tries`);
+    console.log(`hub key id: ${issued.keyId}`);
+    console.log(`hub address: ${issued.host}:${issued.port}`);
+  } else if (command === "clients") {
+    const { clients } = (await admin(paths, "list_clients", {})) as { clients: { name: string; createdAt: number; revokedAt?: number }[] };
+    for (const entry of clients) {
+      const revoked = entry.revokedAt ? `  revoked ${new Date(entry.revokedAt).toISOString()}` : "";
+      console.log(`${entry.name}  paired ${new Date(entry.createdAt).toISOString()}${revoked}`);
+    }
+  } else if (command === "revoke") {
+    const client = needName(positional, "revoke");
+    await admin(paths, "revoke_client", { client });
+    console.log(`revoked ${client}`);
   } else {
     process.stderr.write(USAGE);
     process.exitCode = command ? 2 : 0;
