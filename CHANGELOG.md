@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/non7top/bot-tavern/compare/v0.4.0...v0.5.0) (2026-12-21)
+
+
+### Features
+
+* **app:** show the app and hub version with the build commit in the window and add a hub version command ([093166a](https://github.com/non7top/bot-tavern/commit/093166a22c8b1ef434a866ab5ded098486c52740))
+* **app:** show the app and hub version with the build commit in the window and add a hub version command ([6336584](https://github.com/non7top/bot-tavern/commit/633658472489184200fed663e0aedf3ee23fbea6))
+
 ## [0.4.0](https://github.com/non7top/bot-tavern/compare/v0.3.0...v0.4.0) (2026-12-21)
 
 
