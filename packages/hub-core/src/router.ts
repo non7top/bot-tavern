@@ -144,9 +144,13 @@ export class Router {
       pausedNow = room.paused;
     }
     const routed = this.mustGet(id);
+    // Shown at once; the deliveries below can take a while, and the update after them carries the outcome.
+    if (announceAs === "created") {
+      this.announce(id, "created");
+    }
     await Promise.all(recipients.map((peer) => this.deliver(id, peer, routed)));
     this.settle(id, note);
-    const result = this.announce(id, announceAs);
+    const result = this.announce(id, "updated");
     if (pausedNow) {
       this.events.paused?.(room.id);
     }

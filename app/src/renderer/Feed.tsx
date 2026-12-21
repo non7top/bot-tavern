@@ -1,6 +1,7 @@
 import type { ChatMessage, PeerInfo } from "@bot-tavern/protocol";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { agentLook, peerDetails } from "./agents.js";
+import { deliveryMark } from "./delivery.js";
 import { nearBottom } from "./scroll.js";
 
 interface FeedProps {
@@ -14,6 +15,8 @@ interface FeedProps {
   pageSize?: number;
   onResolve(messageId: string, action: "release" | "archive", roomId?: string, handle?: string): void;
 }
+
+const USER_TINT = "hsl(212 85% 80%)";
 
 const hue = (text: string) => [...text].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
 
@@ -53,8 +56,12 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
   const sender = props.peers.find((p) => p.handle === message.sender.handle);
   const fromUser = message.sender.handle === "user" && message.sender.trust === "verified";
   const failed = message.deliveries.filter((d) => d.status === "failed");
+  const mark = deliveryMark(message);
   return (
-    <article className={`message${fromUser ? " from-user" : ""}${message.target === "user" ? " to-user" : ""}${message.consensus ? " consensus" : ""}`}>
+    <article
+      className={`message${fromUser ? " from-user" : ""}${message.target === "user" ? " to-user" : ""}${message.consensus ? " consensus" : ""}`}
+      style={{ "--tint": fromUser ? USER_TINT : `hsl(${hue(message.sender.sessionId ?? message.sender.handle)} 55% 84%)` } as CSSProperties}
+    >
       <header>
         {sender && <AgentIcon peer={sender} />}
         <button
@@ -69,7 +76,8 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
         </button>
         {message.sender.trust !== "verified" && <span className="trust">{message.sender.trust}</span>}
         <span className="target">&rarr; @{message.target}</span>
-        {message.state !== "routed" && <span className={`state ${message.state}`}>{message.state}</span>}
+        {message.state !== "routed" && message.state !== "received" && <span className={`state ${message.state}`}>{message.state}</span>}
+        {mark && <span className={`mark ${mark.tone}`}>{mark.text}</span>}
         {message.consensus && <span className="state consensus">consensus</span>}
         <time>{new Date(message.createdAt).toLocaleTimeString()}</time>
       </header>
