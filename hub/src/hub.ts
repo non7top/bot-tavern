@@ -1,4 +1,5 @@
 import {
+  type AgentRoles,
   type ChatMessage,
   type EventMap,
   type EventName,
@@ -35,6 +36,9 @@ export interface HubOptions {
   transport: Transport;
   parentOf?: (pid: number) => number | null;
   maxAutoTurns?: number;
+  /** The default role per agent label, and where to keep a change. */
+  agentRoles?: AgentRoles;
+  saveAgentRoles?: (roles: AgentRoles) => void;
   /** A verified sender missing from the registry is usually a session that registered a moment ago. */
   resolveRetry?: { attempts: number; delayMs: number };
 }
@@ -55,8 +59,8 @@ export class Hub {
 
   constructor(private readonly options: HubOptions) {
     this.journal = new Journal(options.journalPath);
-    this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns });
-    this.transport = new PreludeTransport(options.transport);
+    this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns, agentRoles: options.agentRoles });
+    this.transport = new PreludeTransport(options.transport, (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? []);
     this.router = new Router(this.journal, this.transport, {
       created: (message) => this.emit({ name: "message_created", params: { message } }),
       updated: (message) => this.emit({ name: "message_updated", params: { message } }),
@@ -165,6 +169,24 @@ export class Hub {
     const peer = this.registry.setRolePrompt(room, handle, rolePrompt);
     this.transport.forget(peer.sessionId);
     return room.snapshot();
+  }
+
+  listAgentRoles(): AgentRoles {
+    return this.registry.agentRoles();
+  }
+
+  /** The new text reaches a session in its next rules prelude; one already introduced gets it once, on its next delivery. */
+  setAgentRole(agent: string, rolePrompt: string): AgentRoles {
+    if (agent.trim() === "") {
+      throw new HubError(ERR_INVALID, "agent must not be empty");
+    }
+    for (const peer of this.registry.setAgentRole(agent, rolePrompt)) {
+      this.transport.forget(peer.sessionId);
+    }
+    const roles = this.registry.agentRoles();
+    this.options.saveAgentRoles?.(roles);
+    this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
+    return roles;
   }
 
   async resolveMessage(messageId: string, action: MessageAction, roomId?: string, handle?: string): Promise<ChatMessage> {

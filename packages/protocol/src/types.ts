@@ -25,10 +25,16 @@ export interface PeerInfo {
   sessionId: string;
   pid: number;
   cwd: string;
+  /** The label the session's descriptor carries (for example `claude`, `opencode`); `unknown` when it has none. */
+  agent: string;
   status: PeerStatus;
   muted: boolean;
+  /** The role set for this session, else the default for its agent, else empty. */
   rolePrompt: string;
 }
+
+/** Default role text per agent label. */
+export type AgentRoles = Record<string, string>;
 
 export interface Room {
   id: string;

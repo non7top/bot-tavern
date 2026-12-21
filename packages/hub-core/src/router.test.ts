@@ -22,6 +22,7 @@ const peer = (handle: string): PeerInfo => ({
   sessionId: `session-${handle}`,
   pid: 100,
   cwd: "/work/project",
+  agent: "claude",
   status: "idle",
   muted: false,
   rolePrompt: "",

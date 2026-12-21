@@ -4,15 +4,26 @@ import type { Transport } from "@bot-tavern/hub-core";
 import { type ClaudeClient, ClaudeWire } from "claude-chatter";
 import type { ScannedSession } from "./registry.js";
 
-function projectPathOf(descriptorFile: unknown): string | null {
+interface DescriptorFacts {
+  projectPath: string | null;
+  agent: string;
+}
+
+/**
+ * The label is the descriptor's own `agent`. Without one, only an interactive session is called `claude`: bridges written
+ * before the field existed carry Claude Code's version fields too, so the library's shape check would mislabel them.
+ */
+export function descriptorFacts(descriptorFile: unknown): DescriptorFacts {
+  const none: DescriptorFacts = { projectPath: null, agent: "unknown" };
   if (typeof descriptorFile !== "string") {
-    return null;
+    return none;
   }
   try {
-    const meta = JSON.parse(fs.readFileSync(descriptorFile, "utf-8")) as { projectPath?: unknown };
-    return typeof meta.projectPath === "string" && meta.projectPath ? meta.projectPath : null;
+    const meta = JSON.parse(fs.readFileSync(descriptorFile, "utf-8")) as { projectPath?: unknown; agent?: unknown; kind?: unknown };
+    const agent = typeof meta.agent === "string" && meta.agent ? meta.agent : meta.kind === "interactive" ? "claude" : "unknown";
+    return { projectPath: typeof meta.projectPath === "string" && meta.projectPath ? meta.projectPath : null, agent };
   } catch {
-    return null;
+    return none;
   }
 }
 
@@ -23,12 +34,14 @@ export function scanSessions(sessionsDir?: string): ScannedSession[] {
     if (!peer.socket) {
       continue;
     }
+    const facts = descriptorFacts(peer.descriptorFile);
     sessions.push({
       name: String(peer.name),
       pid: Number(peer.pid),
       sessionId: String(peer.sessionId ?? ""),
       cwd: String(peer.cwd ?? ""),
-      projectPath: projectPathOf(peer.descriptorFile),
+      projectPath: facts.projectPath,
+      agent: facts.agent,
       status: String(peer.status ?? "active"),
     });
   }

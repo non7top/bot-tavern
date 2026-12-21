@@ -10,6 +10,8 @@ export interface HubPaths {
   /** The hub's Noise static key and the paired-client list, both mode 0600. */
   keyPath: string;
   clientsPath: string;
+  /** Default role text per agent label, edited through the hub. */
+  rolesPath: string;
 }
 
 /** State lives under XDG_STATE_HOME; the socket under XDG_RUNTIME_DIR when there is one, else beside the state. */
@@ -24,5 +26,6 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home = os.hom
     socketPath: env.BOT_TAVERN_SOCKET || path.join(runtime, "hub.sock"),
     keyPath: path.join(stateDir, "hub.key"),
     clientsPath: path.join(stateDir, "clients.json"),
+    rolesPath: path.join(stateDir, "roles.json"),
   };
 }

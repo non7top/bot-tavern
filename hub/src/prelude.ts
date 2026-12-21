@@ -9,19 +9,34 @@ export const RULES = [
   "- When you and your peers agree, send a summary marked [CONSENSUS] with @user. If you need a decision from the human, ask with @user.",
 ].join("\n");
 
-/** Puts the room rules (and the peer's role prompt) in front of the first delivery to each session. */
+/** Who is in the room and what each one is for, so an agent can tell whether a question is its to answer. */
+export function formatRoster(self: PeerInfo, members: readonly PeerInfo[]): string {
+  const lines = members.map((member) => {
+    const you = member.handle === self.handle ? " (you)" : "";
+    const role = member.rolePrompt ? `: ${member.rolePrompt}` : "";
+    return `- @${member.handle}${you}, ${member.agent}${role}`;
+  });
+  return `Room members:\n${lines.join("\n")}`;
+}
+
+/** Puts the room rules, the room roster and the peer's own role in front of the first delivery to each session. */
 export class PreludeTransport implements Transport {
   private readonly introduced = new Set<string>();
 
-  constructor(private readonly inner: Transport) {}
+  constructor(
+    private readonly inner: Transport,
+    private readonly roster: (peer: PeerInfo) => readonly PeerInfo[] = () => [],
+  ) {}
 
   async send(peer: PeerInfo, text: string): Promise<void> {
     if (this.introduced.has(peer.sessionId)) {
       await this.inner.send(peer, text);
       return;
     }
-    const role = peer.rolePrompt ? `\nYour role: ${peer.rolePrompt}\n` : "\n";
-    await this.inner.send(peer, `${RULES}${role}\n${text}`);
+    const members = this.roster(peer);
+    const roster = members.length > 0 ? `\n${formatRoster(peer, members)}` : "";
+    const role = peer.rolePrompt ? `\nYour role: ${peer.rolePrompt}` : "";
+    await this.inner.send(peer, `${RULES}${roster}${role}\n\n${text}`);
     this.introduced.add(peer.sessionId);
   }
 

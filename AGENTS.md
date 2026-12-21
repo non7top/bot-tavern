@@ -7,7 +7,7 @@ Group chat rooms for AI coding agents (Claude Code, opencode, Antigravity) that 
 - Never drop a message. The hub journals every inbound message before it makes any routing decision. An outlier ends in a visible state (`held`, `failed`, `quarantined`), never in the bin; archiving is a state change and nothing is deleted.
 - The sender of a message comes from the verified socket credentials matched to a live session, never from text in the message. A leading `[From: ...]` header written by an agent is stripped from the routed copy; the raw text stays in the journal.
 - Agents talk to each other only through the hub (`operator`). Direct peer-to-peer messages are a convention violation, not a supported path.
-- The hub does not identify an agent's platform. The peer-messaging descriptors carry no such field; do not guess one from names.
+- An agent's label is the `agent` field its descriptor carries (`claude-chatter` 0.6.1 and later), taken as written; `unknown` when absent. Never guess one from a session name or a process.
 - Nothing crosses a network unencrypted. The only unencrypted transport is stdio (a spawned process, `ssh`, `wsl.exe`).
 - No private data in this public repo: no real session names, hostnames, paths, IPs, descriptor dumps or tokens in code, tests, fixtures, docs or commit messages. Use placeholders.
 - Comments are rare: why, not what, one line.

@@ -28,6 +28,7 @@ const session = (name: string, pid: number): ScannedSession => ({
   sessionId: `id-${pid}`,
   cwd: ROOM,
   projectPath: null,
+  agent: "claude",
   status: "idle",
 });
 
@@ -205,5 +206,53 @@ describe("commands", () => {
     expect(names).toContain("message_created");
     expect(names).toContain("peer_status_changed");
     expect(names).toContain("rooms_snapshot");
+  });
+});
+
+describe("agent roles", () => {
+  let saved: Record<string, string>[];
+  let rolesHub: Hub;
+  let rolesTransport: FakeTransport;
+
+  beforeEach(async () => {
+    saved = [];
+    rolesTransport = new FakeTransport();
+    sessions = [session("alpha", 10), { ...session("beta", 11), agent: "opencode" }];
+    rolesHub = new Hub({
+      journalPath: ":memory:",
+      selfPid: SELF,
+      scan: () => sessions,
+      transport: rolesTransport,
+      parentOf: () => null,
+      agentRoles: { claude: "Code.", opencode: "Security." },
+      saveAgentRoles: (roles) => saved.push(roles),
+    });
+    await rolesHub.refresh();
+  });
+
+  afterEach(() => rolesHub.close());
+
+  it("tells a peer who is in the room and what each is for, with its own entry marked", async () => {
+    await rolesHub.sendUserMessage(ROOM, "plan the work");
+    const first = rolesTransport.to("alpha")[0] ?? "";
+    expect(first).toContain("Room members:");
+    expect(first).toContain("- @alpha (you), claude: Code.");
+    expect(first).toContain("- @beta, opencode: Security.");
+    expect(first).toContain("Your role: Code.");
+    expect(rolesTransport.to("alpha")[1]).toBeUndefined();
+  });
+
+  it("saves a changed agent role, shows it on the peers and repeats the rules once", async () => {
+    await rolesHub.sendUserMessage(ROOM, "one");
+    expect(rolesHub.setAgentRole("claude", "Architecture.")).toMatchObject({ claude: "Architecture.", opencode: "Security." });
+    expect(saved).toHaveLength(1);
+    expect(rolesHub.listRooms()[0]?.peers.find((p) => p.handle === "alpha")?.rolePrompt).toBe("Architecture.");
+    await rolesHub.sendUserMessage(ROOM, "two");
+    expect(rolesTransport.to("alpha")[1]).toContain("Your role: Architecture.");
+    expect(rolesTransport.to("beta")[1]).not.toContain("Room members:");
+  });
+
+  it("rejects an empty agent label", () => {
+    expect(() => rolesHub.setAgentRole(" ", "x")).toThrow("agent must not be empty");
   });
 });
