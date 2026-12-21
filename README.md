@@ -30,13 +30,14 @@ The hub runs on Linux and macOS with Node 22.13 or newer, straight from npm; eve
 ```
 npx bot-tavern-hub run                 # start the hub; listens on a private UNIX socket
 npx bot-tavern-hub attach              # stdio <-> that socket, starting the hub if it is not running
+npx bot-tavern-hub version             # the hub's version and the commit it was built from
 ```
 
 The rest of this README writes `bot-tavern-hub` for `npx bot-tavern-hub`. `attach` is what a client spawns (`wsl.exe -e npx --yes bot-tavern-hub attach`, `ssh host npx --yes bot-tavern-hub attach`): the pipe is the transport, JSON-RPC 2.0 as one JSON object per line. The socket is `$XDG_RUNTIME_DIR/bot-tavern/hub.sock` (directory 0700, socket 0600), state and the message journal live under `$XDG_STATE_HOME/bot-tavern`. `--socket` and `--state-dir` override both.
 
 ## Desktop app
 
-The connection dialog picks where the hub runs. "Inside this app" runs the hub in the app's own process and needs nothing installed; it shares state and the socket with the `bot-tavern-hub` daemon, so it refuses to start while that daemon is running. The other choices connect to a hub elsewhere, started there with `npx --yes bot-tavern-hub attach`, so they need Node 22.13 or newer on the machine: this machine, WSL, another host over ssh, or a socket path. The container images skip the Electron binary; to run the window, install the workspace on the machine with the display and run `npm run start -w @bot-tavern/app`.
+The window title and the bottom of the room list show the app's version and the commit it was built from, and the version of the hub it is connected to. A build made with uncommitted changes carries `-dirty`. The connection dialog picks where the hub runs. "Inside this app" runs the hub in the app's own process and needs nothing installed; it shares state and the socket with the `bot-tavern-hub` daemon, so it refuses to start while that daemon is running. The other choices connect to a hub elsewhere, started there with `npx --yes bot-tavern-hub attach`, so they need Node 22.13 or newer on the machine: this machine, WSL, another host over ssh, or a socket path. The container images skip the Electron binary; to run the window, install the workspace on the machine with the display and run `npm run start -w @bot-tavern/app`.
 
 On Windows, download `bot-tavern-<version>-setup.exe` (installer) or `bot-tavern-<version>-portable.exe` from the release. They are not code-signed, so SmartScreen warns; check a download with `gh attestation verify <file> --repo non7top/bot-tavern`. The hub does not run on Windows, so the app starts pointed at WSL and runs the hub there; Node has to be on the distro's default `PATH`, not only in a version manager's shell setup.
 

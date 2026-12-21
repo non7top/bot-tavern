@@ -9,11 +9,21 @@ export const IPC = {
   getState: "hub:get-state",
   getSettings: "settings:get",
   setSettings: "settings:set",
+  getInfo: "app:info",
 } as const;
 
 export interface ConnectionStatus {
   state: ConnectionState;
   detail?: string;
+  /** The connected hub's version and build, when it reports one. */
+  hubVersion?: string;
+}
+
+export interface AppInfo {
+  version: string;
+  /** The commit the app was built from, `dev` when it was not built through `make`. */
+  build: string;
+  electron: string;
 }
 
 /** What the renderer may do: call hub commands, hear events, read and change the endpoint. Nothing else crosses. */
@@ -24,4 +34,5 @@ export interface TavernApi {
   getState(): Promise<ConnectionStatus>;
   getSettings(): Promise<{ settings: Settings; problem: string | null }>;
   setSettings(settings: Settings): Promise<Settings>;
+  getInfo(): Promise<AppInfo>;
 }

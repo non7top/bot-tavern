@@ -9,11 +9,13 @@ import { startDaemon } from "./daemon.js";
 import { Network, parseListen } from "./network.js";
 import { type HubPaths, resolvePaths } from "./paths.js";
 import { HubServer } from "./server.js";
+import { HUB_VERSION } from "./version.js";
 
 const USAGE = `usage: bot-tavern-hub <command> [--socket PATH] [--state-dir DIR]
 
   run [--listen HOST:PORT]   start the hub on the local socket; with --listen, also on an encrypted network port
   attach                     bridge stdin/stdout to the hub's socket, starting the hub if needed
+  version                    print the hub's version and build
   id                         print the hub key id a client types to trust this hub
   pair NAME                  print a one-time code that pairs a client called NAME (the hub must run with --listen)
   clients                    list paired clients
@@ -125,7 +127,12 @@ const needName = (positional: string[], command: string): string => {
 };
 
 async function main(): Promise<void> {
-  const { command, positional, paths, listen } = parse(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv[0] === "version" || argv[0] === "--version") {
+    console.log(`bot-tavern-hub ${HUB_VERSION}`);
+    return;
+  }
+  const { command, positional, paths, listen } = parse(argv);
   if (command === "run") {
     await run(paths, listen);
   } else if (command === "attach") {

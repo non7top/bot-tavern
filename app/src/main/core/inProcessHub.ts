@@ -7,7 +7,8 @@ export function inProcessPaths() {
   return resolvePaths();
 }
 
-export async function launchInProcessHub(platform: string = process.platform): Promise<Running> {
+/** `version` is what the hub reports to clients; the app passes its own, since this hub is bundled into it. */
+export async function launchInProcessHub(platform: string = process.platform, version?: string): Promise<Running> {
   if (platform === "win32") {
     throw new Error("the hub inside the app needs Linux or macOS; choose WSL or ssh in the settings");
   }
@@ -15,7 +16,7 @@ export async function launchInProcessHub(platform: string = process.platform): P
   const { HubServer, startDaemon } = await import("@bot-tavern/hub");
   const paths = inProcessPaths();
   fs.mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
-  const daemon = await startDaemon({ journalPath: paths.journalPath, stateDir: paths.stateDir, rolesPath: paths.rolesPath });
+  const daemon = await startDaemon({ journalPath: paths.journalPath, stateDir: paths.stateDir, rolesPath: paths.rolesPath, version });
   const server = new HubServer(daemon.hub);
   try {
     await server.listen(paths.socketPath);

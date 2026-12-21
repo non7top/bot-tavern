@@ -23,6 +23,9 @@ stop_hub() {
 }
 trap 'stop_hub; rm -rf "$work"' EXIT
 
+version=$(hub version)
+echo "$version" | grep -Eq '^bot-tavern-hub [0-9]+\.[0-9]+\.[0-9]+[^ ]* \([0-9A-Za-z.-]+\)$' || fail "version printed '$version'"
+
 id=$(hub id)
 echo "$id" | grep -Eq '^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$' || fail "id printed '$id'"
 

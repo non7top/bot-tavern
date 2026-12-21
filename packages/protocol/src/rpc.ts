@@ -3,7 +3,7 @@ import type { AgentRoles, ChatMessage, PeerStatus, Room } from "./types.js";
 export type MessageAction = "release" | "archive" | "assign";
 
 export interface CommandMap {
-  authenticate: { params: { token: string; protocol: number }; result: { hubName: string } };
+  authenticate: { params: { token: string; protocol: number }; result: { hubName: string; hubVersion?: string } };
   list_rooms: { params: Record<string, never>; result: { rooms: Room[] } };
   list_messages: { params: { roomId: string; before?: number; limit?: number }; result: { messages: ChatMessage[] } };
   send_message: { params: { roomId: string; text: string }; result: { messageId: string } };

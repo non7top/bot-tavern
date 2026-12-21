@@ -54,7 +54,7 @@ const fail = (socket: net.Socket, id: number, code: number, message: string) =>
 
 const standard: Handler = (request, socket) => {
   if (request.method === "authenticate") {
-    reply(socket, request.id, { hubName: "operator" });
+    reply(socket, request.id, { hubName: "operator", hubVersion: "1.2.3 (abc12345)" });
     socket.write(`${JSON.stringify({ jsonrpc: "2.0", method: "rooms_snapshot", params: { rooms: [] } })}\n`);
   } else if (request.method === "list_rooms") {
     reply(socket, request.id, { rooms: [] });
@@ -104,6 +104,7 @@ describe("socket endpoint", () => {
     await client.start();
     expect(client.state).toBe("connected");
     expect(client.hubName).toBe("operator");
+    expect(client.hubVersion).toBe("1.2.3 (abc12345)");
     expect(await client.call("list_rooms", {})).toEqual({ rooms: [] });
     await until(() => snapshots.length > 0, "the snapshot event");
   });

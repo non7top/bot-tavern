@@ -46,6 +46,8 @@ const DEFAULT_RECONNECT = { minMs: 500, maxMs: 10000 };
 export class HubClient {
   state: ConnectionState = "disconnected";
   hubName: string | null = null;
+  /** The hub's own version and build, as it reported them; null from a hub that does not report one. */
+  hubVersion: string | null = null;
 
   private connection: Connection | null = null;
   private nextId = 1;
@@ -148,7 +150,9 @@ export class HubClient {
           this.connection = connection;
           try {
             const hello = await this.request("authenticate", { token: "", protocol: PROTOCOL_VERSION });
-            this.hubName = (hello as CommandMap["authenticate"]["result"]).hubName;
+            const reply = hello as CommandMap["authenticate"]["result"];
+            this.hubName = reply.hubName;
+            this.hubVersion = reply.hubVersion ?? null;
             authenticated = true;
             this.setState("connected");
             this.first?.resolve();

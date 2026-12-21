@@ -20,6 +20,8 @@ services:
       <<: *labels
       local.purpose: lint, typecheck and test runs
       local.lifecycle: disposable
+    environment:
+      BOT_TAVERN_BUILD_REF: "${BOT_TAVERN_BUILD_REF:-}"
     working_dir: /app
     init: true
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
@@ -44,6 +46,8 @@ services:
       <<: *labels
       local.purpose: Windows installer build
       local.lifecycle: disposable
+    environment:
+      BOT_TAVERN_BUILD_REF: "${BOT_TAVERN_BUILD_REF:-}"
     working_dir: /app
     init: true
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
