@@ -77,6 +77,7 @@ export class Hub {
   async refresh(): Promise<RegistryChange[]> {
     const changes = this.registry.sync(this.options.scan());
     for (const change of changes) {
+      this.noteMembership(change);
       this.emit({
         name: "peer_status_changed",
         params: { roomId: change.roomId, handle: change.peer.handle, status: change.peer.status },
@@ -206,6 +207,23 @@ export class Hub {
   close(): void {
     this.listeners.clear();
     this.journal.close();
+  }
+
+  private noteMembership(change: RegistryChange): void {
+    if (change.kind === "status") {
+      return;
+    }
+    const room = this.registry.rooms.get(change.roomId);
+    const { peer } = change;
+    const line =
+      change.kind === "joined"
+        ? `[Room update] @${peer.handle} joined the room (${peer.agent}${peer.rolePrompt ? `: ${peer.rolePrompt}` : ""}).`
+        : `[Room update] @${peer.handle} left the room.`;
+    for (const other of room?.peers.values() ?? []) {
+      if (other.sessionId !== peer.sessionId) {
+        this.transport.note(other.sessionId, line);
+      }
+    }
   }
 
   private async releaseHeld(room: RoomState, state: "held" | "failed"): Promise<void> {
