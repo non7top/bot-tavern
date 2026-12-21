@@ -1,5 +1,6 @@
 import net from "node:net";
 import { matchesKeyId, NkInitiator } from "noise-nk";
+import { authLine, type Credentials, parseReply } from "./auth.js";
 import { encodeFrame, FrameSplitter } from "./frames.js";
 import { type ChannelHandlers, Link, type SecureChannel } from "./link.js";
 import { OP_HELLO, OP_KEY } from "./wire.js";
@@ -102,5 +103,50 @@ export function connectSecure(address: Address & { hubKey: Buffer }, handlers: C
         resolve(link);
       }
     });
+  });
+}
+
+export interface AuthenticatedChannel {
+  channel: SecureChannel;
+  /** The client's token: the one it presented, or the new one minted when it enrolled with a code. Store it. */
+  token: string;
+}
+
+/**
+ * Pairing step 2 and every later connection: the handshake, then the credentials as the first line. With a `code` the
+ * hub pairs this client and returns its token; with a `token` it checks it.
+ */
+export function connectClient(address: Address & { hubKey: Buffer } & Credentials, handlers: ChannelHandlers): Promise<AuthenticatedChannel> {
+  return new Promise((resolve, reject) => {
+    const credentials: Credentials = "code" in address ? { client: address.client, code: address.code } : { client: address.client, token: address.token };
+    let channel: SecureChannel | undefined;
+    let accepted = false;
+    connectSecure(address, {
+      onLine: (line) => {
+        if (accepted) {
+          handlers.onLine(line);
+          return;
+        }
+        const reply = parseReply(line);
+        const token = reply.ok ? (reply.token ?? ("token" in credentials ? credentials.token : undefined)) : undefined;
+        if (!channel || token === undefined) {
+          channel?.close();
+          reject(new Error("the hub refused the credentials"));
+          return;
+        }
+        accepted = true;
+        resolve({ channel, token });
+      },
+      onClose: (reason) => {
+        if (accepted) {
+          handlers.onClose(reason);
+        } else {
+          reject(new Error("the hub refused the credentials"));
+        }
+      },
+    }).then((opened) => {
+      channel = opened;
+      opened.write(authLine(credentials));
+    }, reject);
   });
 }
