@@ -13,3 +13,9 @@ export function aboutLines(info: AppInfo | null, hubVersion: string | undefined,
   }
   return { app, hub: hubVersion ? `hub ${hubVersion}` : "hub version not reported" };
 }
+
+/** Main window title, prefixed with the total unread count when any room has new messages. */
+export function windowTitle(info: AppInfo | null, unread: number): string {
+  const base = info ? `bot-tavern ${info.version} (${info.build})` : "bot-tavern";
+  return unread > 0 ? `(${unread}) ${base}` : base;
+}

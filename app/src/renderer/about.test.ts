@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboutLines } from "./about.js";
+import { aboutLines, windowTitle } from "./about.js";
 
 const info = { version: "0.4.0", build: "abc12345", electron: "45.8.2" };
 
@@ -15,5 +15,14 @@ describe("aboutLines", () => {
 
   it("still renders before the app info has arrived", () => {
     expect(aboutLines(null, undefined, false).app).toBe("app");
+  });
+});
+
+describe("windowTitle", () => {
+  it("formats the base title and prefixes unread counts", () => {
+    expect(windowTitle(info, 0)).toBe("bot-tavern 0.4.0 (abc12345)");
+    expect(windowTitle(info, 3)).toBe("(3) bot-tavern 0.4.0 (abc12345)");
+    expect(windowTitle(null, 0)).toBe("bot-tavern");
+    expect(windowTitle(null, 2)).toBe("(2) bot-tavern");
   });
 });

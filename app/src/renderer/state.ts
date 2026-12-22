@@ -1,4 +1,4 @@
-import type { ChatMessage, EventMap, EventName, Room } from "@bot-tavern/protocol";
+import { type ChatMessage, type EventMap, type EventName, type Room, USER_HANDLE } from "@bot-tavern/protocol";
 import type { ConnectionStatus } from "../shared/ipc.js";
 
 /** Messages the hub could not place in a room (sender unresolved) live under this key. */
@@ -8,6 +8,8 @@ export interface AppState {
   connection: ConnectionStatus;
   rooms: Room[];
   messages: Record<string, ChatMessage[]>;
+  unread: Record<string, number>;
+  focused: boolean;
   selected: string | null;
   error: string | null;
 }
@@ -16,6 +18,8 @@ export const initialState: AppState = {
   connection: { state: "disconnected" },
   rooms: [],
   messages: {},
+  unread: {},
+  focused: true,
   selected: null,
   error: null,
 };
@@ -26,7 +30,25 @@ export type Action =
   | { type: "history"; roomId: string; messages: ChatMessage[] }
   | { type: "room"; room: Room }
   | { type: "select"; roomId: string | null }
+  | { type: "focus"; focused: boolean }
   | { type: "error"; message: string | null };
+
+export function totalUnread(unread: Record<string, number>): number {
+  return Object.values(unread).reduce((sum, count) => sum + count, 0);
+}
+
+function clearUnread(unread: Record<string, number>, roomId: string | null): Record<string, number> {
+  if (roomId === null || !(roomId in unread)) {
+    return unread;
+  }
+  const next = { ...unread };
+  delete next[roomId];
+  return next;
+}
+
+function hasMessage(messages: Record<string, ChatMessage[]>, id: string): boolean {
+  return Object.values(messages).some((list) => list.some((m) => m.id === id));
+}
 
 function upsert(list: ChatMessage[] | undefined, incoming: ChatMessage[]): ChatMessage[] {
   const byId = new Map((list ?? []).map((m) => [m.id, m]));
@@ -36,15 +58,19 @@ function upsert(list: ChatMessage[] | undefined, incoming: ChatMessage[]): ChatM
   return [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
 }
 
-function withMessage(state: AppState, message: ChatMessage): AppState {
+function withMessage(state: AppState, name: "message_created" | "message_updated", message: ChatMessage): AppState {
   const key = message.roomId || UNASSIGNED;
+  const known = hasMessage(state.messages, message.id);
   const messages: Record<string, ChatMessage[]> = {};
   // A released message moves from the unassigned list to its room.
   for (const [room, list] of Object.entries(state.messages)) {
     messages[room] = room === key ? list : list.filter((m) => m.id !== message.id);
   }
   messages[key] = upsert(messages[key], [message]);
-  return { ...state, messages };
+  const fromUser = message.sender.handle === USER_HANDLE && message.sender.trust === "verified";
+  const countUnread = name === "message_created" && !known && !fromUser && (key !== state.selected || !state.focused);
+  const unread = countUnread ? { ...state.unread, [key]: (state.unread[key] ?? 0) + 1 } : state.unread;
+  return { ...state, messages, unread };
 }
 
 function replaceRoom(rooms: Room[], room: Room): Room[] {
@@ -55,12 +81,20 @@ function applyEvent(state: AppState, name: EventName, params: unknown): AppState
   switch (name) {
     case "rooms_snapshot": {
       const { rooms } = params as EventMap["rooms_snapshot"];
-      const selected = state.selected !== null && (state.selected === UNASSIGNED || rooms.some((r) => r.id === state.selected));
-      return { ...state, rooms, selected: selected ? state.selected : (rooms[0]?.id ?? null) };
+      const keep = state.selected !== null && (state.selected === UNASSIGNED || rooms.some((r) => r.id === state.selected));
+      const selected = keep ? state.selected : (rooms[0]?.id ?? null);
+      const roomIds = new Set(rooms.map((r) => r.id));
+      const unread: Record<string, number> = {};
+      for (const [id, count] of Object.entries(state.unread)) {
+        if ((id === UNASSIGNED || roomIds.has(id)) && !(state.focused && id === selected)) {
+          unread[id] = count;
+        }
+      }
+      return { ...state, rooms, selected, unread };
     }
     case "message_created":
     case "message_updated":
-      return withMessage(state, (params as EventMap["message_created"]).message);
+      return withMessage(state, name, (params as EventMap["message_created"]).message);
     case "peer_status_changed": {
       const { roomId, handle, status } = params as EventMap["peer_status_changed"];
       return {
@@ -93,7 +127,12 @@ export function reduce(state: AppState, action: Action): AppState {
     case "room":
       return { ...state, rooms: replaceRoom(state.rooms, action.room) };
     case "select":
-      return { ...state, selected: action.roomId };
+      return { ...state, selected: action.roomId, unread: state.focused ? clearUnread(state.unread, action.roomId) : state.unread };
+    case "focus":
+      if (action.focused === state.focused) {
+        return state;
+      }
+      return { ...state, focused: action.focused, unread: action.focused ? clearUnread(state.unread, state.selected) : state.unread };
     case "error":
       return { ...state, error: action.message };
   }

@@ -38,6 +38,13 @@ export function createStore(api: TavernApi) {
   api.onState((status) => dispatch({ type: "connection", status }));
   api.onEvent((name, params) => dispatch({ type: "event", name, params }));
   void api.getState().then((status) => dispatch({ type: "connection", status }));
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    const syncFocus = () => dispatch({ type: "focus", focused: document.hasFocus() && document.visibilityState !== "hidden" });
+    syncFocus();
+    window.addEventListener("focus", syncFocus);
+    window.addEventListener("blur", syncFocus);
+    document.addEventListener("visibilitychange", syncFocus);
+  }
 
   return {
     getState: () => state,
