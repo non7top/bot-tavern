@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/non7top/bot-tavern/compare/v0.7.1...v0.8.0) (2026-12-22)
+
+
+### Features
+
+* **release:** embed sigstore-shell provenance claims and attest unpacked exe ([32afa4f](https://github.com/non7top/bot-tavern/commit/32afa4fd07ef7b1448d8b638ad39053069713e6f))
+* **release:** embed sigstore-shell provenance claims and attest unpacked exe ([098592d](https://github.com/non7top/bot-tavern/commit/098592d111572c845b6bead6fbd8e3825fbbfceb))
+
 ## [0.7.1](https://github.com/non7top/bot-tavern/compare/v0.7.0...v0.7.1) (2026-12-22)
 
 
