@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.7.0](https://github.com/non7top/bot-tavern/compare/v0.6.0...v0.7.0) (2026-12-22)
+
+
+### Features
+
+* **app:** show unread count in window title and room sidebar ([dc07483](https://github.com/non7top/bot-tavern/commit/dc07483e8d80e2c1ed81627e06185c6a73726bf8))
+* **app:** show unread count in window title and room sidebar ([3a01e7d](https://github.com/non7top/bot-tavern/commit/3a01e7df30b9e74f125963b8c539e83d12ab199e))
+* **renderer:** render chat messages as Markdown with alert callouts ([a887c93](https://github.com/non7top/bot-tavern/commit/a887c93e6264f3d07d41ba7810f87a37f1fe8362))
+* **renderer:** render chat messages as Markdown with alert callouts ([ae64e08](https://github.com/non7top/bot-tavern/commit/ae64e0853f49d1665b102cdb7b10d9fcecbca6c6))
+
 ## [0.6.0](https://github.com/non7top/bot-tavern/compare/v0.5.1...v0.6.0) (2026-12-21)
 
 
