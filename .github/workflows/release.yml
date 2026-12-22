@@ -91,6 +91,9 @@ jobs:
         run: make smoke-hub VERSION="$VERSION"
 
       - name: Build the Windows installer and portable exe
+        env:
+          PROVENANCE_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ env.VERSION }}
         run: make pack-app VERSION="$VERSION"
 
       - name: Collect the release files
@@ -111,6 +114,7 @@ jobs:
             release/*.tgz
             release/*.exe
             release/SHA256SUMS
+            app/release/win-unpacked/bot-tavern.exe
 
       - uses: sigstore/cosign-installer@v4.1.4
         if: env.PUBLISH == 'true'
