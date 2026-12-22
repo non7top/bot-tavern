@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/non7top/bot-tavern/compare/v0.8.0...v0.8.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **app:** fetch rooms on connect so initial snapshot race cannot hide rooms ([18130ce](https://github.com/non7top/bot-tavern/commit/18130ce2ab92525c48028fdeda044b62c047c016))
+* **app:** fetch rooms on connect so initial snapshot race cannot hide rooms ([540f782](https://github.com/non7top/bot-tavern/commit/540f78297eadb5269d70a644ad0acb45f523acb5))
+
 ## [0.8.0](https://github.com/non7top/bot-tavern/compare/v0.7.1...v0.8.0) (2026-12-22)
 
 
