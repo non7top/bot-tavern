@@ -1,5 +1,5 @@
 import type { ChatMessage, CommandName, Room } from "@bot-tavern/protocol";
-import type { TavernApi } from "../shared/ipc.js";
+import type { ConnectionStatus, TavernApi } from "../shared/ipc.js";
 import { type Action, type AppState, initialState, reduce } from "./state.js";
 
 export type Store = ReturnType<typeof createStore>;
@@ -35,9 +35,50 @@ export function createStore(api: TavernApi) {
     dispatch({ type: "room", room });
   };
 
-  api.onState((status) => dispatch({ type: "connection", status }));
-  api.onEvent((name, params) => dispatch({ type: "event", name, params }));
-  void api.getState().then((status) => dispatch({ type: "connection", status }));
+  let syncToken = 0;
+  let sawStateEvent = false;
+
+  const syncRooms = () => {
+    const token = ++syncToken;
+    void api
+      .call("list_rooms", {})
+      .then((result) => {
+        if (token !== syncToken || state.connection.state !== "connected") {
+          return;
+        }
+        const { rooms } = result as { rooms: Room[] };
+        dispatch({ type: "event", name: "rooms_snapshot", params: { rooms } });
+      })
+      .catch(() => undefined);
+  };
+
+  const applyConnection = (status: ConnectionStatus) => {
+    const wasConnected = state.connection.state === "connected";
+    dispatch({ type: "connection", status });
+    if (status.state !== "connected") {
+      syncToken++;
+      return;
+    }
+    if (!wasConnected) {
+      syncRooms();
+    }
+  };
+
+  api.onState((status) => {
+    sawStateEvent = true;
+    applyConnection(status);
+  });
+  api.onEvent((name, params) => {
+    if (name === "rooms_snapshot") {
+      syncToken++;
+    }
+    dispatch({ type: "event", name, params });
+  });
+  void api.getState().then((status) => {
+    if (!sawStateEvent) {
+      applyConnection(status);
+    }
+  });
   if (typeof window !== "undefined" && typeof document !== "undefined") {
     const syncFocus = () => dispatch({ type: "focus", focused: document.hasFocus() && document.visibilityState !== "hidden" });
     syncFocus();
