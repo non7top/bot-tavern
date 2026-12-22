@@ -5,6 +5,7 @@ import { type AppInfo, type ConnectionStatus, IPC, type PrefsReport } from "../s
 import { DEFAULT_PREFS, parsePrefs } from "../shared/prefs.js";
 import { type AppKey, defaultSettings, type NetworkLookup, parseSettings, parseTrustInput } from "../shared/settings.js";
 import { AppLog, describeEndpoint, StderrTail, withTail } from "./core/appLog.js";
+import { installElectronCryptoShim } from "./core/cryptoShim.js";
 import { connectTo, DirectHost } from "./core/direct.js";
 import { HubPins } from "./core/hubPins.js";
 import { type HubClientLike, HubService } from "./core/hubService.js";
@@ -13,6 +14,8 @@ import { inProcessPaths, launchInProcessHub } from "./core/inProcessHub.js";
 import { type LoadedPrefs, loadPrefs, savePrefs } from "./core/prefsStore.js";
 import { pushPrefs } from "./core/prefsSync.js";
 import { type Loaded, loadSettings, saveSettings } from "./core/settingsStore.js";
+
+installElectronCryptoShim();
 
 // Stamped in by electron.vite.config.ts from BOT_TAVERN_BUILD_REF.
 declare const __BUILD_REF__: string;
