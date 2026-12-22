@@ -22,6 +22,8 @@ services:
       local.lifecycle: disposable
     environment:
       BOT_TAVERN_BUILD_REF: "${BOT_TAVERN_BUILD_REF:-}"
+      PROVENANCE_REPO: "${PROVENANCE_REPO:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     working_dir: /app
     init: true
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
@@ -48,6 +50,8 @@ services:
       local.lifecycle: disposable
     environment:
       BOT_TAVERN_BUILD_REF: "${BOT_TAVERN_BUILD_REF:-}"
+      PROVENANCE_REPO: "${PROVENANCE_REPO:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     working_dir: /app
     init: true
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
