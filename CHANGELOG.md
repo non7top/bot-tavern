@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1](https://github.com/non7top/bot-tavern/compare/v0.7.0...v0.7.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **app:** shim blake2s256 and chacha20-poly1305 for Electron BoringSSL ([a616236](https://github.com/non7top/bot-tavern/commit/a6162369ecc86cd6fca6b07215010debf0a17724))
+* **app:** shim blake2s256 and chacha20-poly1305 for Electron BoringSSL ([e0963fd](https://github.com/non7top/bot-tavern/commit/e0963fd5627e75b36c50763c285e90e739150383))
+
 ## [0.7.0](https://github.com/non7top/bot-tavern/compare/v0.6.0...v0.7.0) (2026-12-22)
 
 
