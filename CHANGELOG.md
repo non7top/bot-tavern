@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.0](https://github.com/non7top/bot-tavern/compare/v0.8.1...v0.9.0) (2026-12-24)
+
+
+### Features
+
+* **app:** queue messages typed while the hub is down and catch up after a reconnect ([a955f1f](https://github.com/non7top/bot-tavern/commit/a955f1f119c6842f6b8024ff08aa8905ea1e9058))
+* **app:** show the message target as a coloured badge ([9c5e4a4](https://github.com/non7top/bot-tavern/commit/9c5e4a43d05da36068a720c1c3d1801a4f96a271))
+* **app:** show who received a message and why in a popup on the delivery badge ([5da184a](https://github.com/non7top/bot-tavern/commit/5da184a0c25b6a39f6f5aa28fcee2c41dd490c8d))
+* **app:** show who received a message and why in a popup on the delivery badge ([8d26f4a](https://github.com/non7top/bot-tavern/commit/8d26f4a73efa141efd464b01f46681f7eddb246a))
+* **client:** heartbeat for the hub link and a queue for unsent messages ([8d29e2e](https://github.com/non7top/bot-tavern/commit/8d29e2ee013ff12a3331f8bb630da6ef4ec8aaf2))
+* **client:** ping a silent hub link and drop it so reconnect runs ([f84ee9b](https://github.com/non7top/bot-tavern/commit/f84ee9b0a3205e14c96a89105401033fc5841f30))
+* **hub:** show the hub name, client count and agent count in the terminal title ([6c8e4ec](https://github.com/non7top/bot-tavern/commit/6c8e4ec2766e3c9009a9f17e896e313a589bc867))
+* **hub:** show the hub name, client count and agent count in the terminal title ([9cfea78](https://github.com/non7top/bot-tavern/commit/9cfea784e28d5dd7015f97a5a605bee99f652ef3))
+
 ## [0.8.1](https://github.com/non7top/bot-tavern/compare/v0.8.0...v0.8.1) (2026-12-22)
 
 
