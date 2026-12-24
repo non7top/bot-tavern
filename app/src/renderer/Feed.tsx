@@ -36,6 +36,17 @@ export function AgentIcon({ peer }: { peer: PeerInfo }) {
   );
 }
 
+function TargetBadge({ target, peers }: { target: string; peers: PeerInfo[] }) {
+  const kind = target === "all" ? "all" : target === "user" ? "user" : "agent";
+  const peer = peers.find((p) => p.handle === target);
+  const style = kind === "agent" ? { background: `hsl(${hue(peer?.sessionId ?? target)} 45% 38%)` } : undefined;
+  return (
+    <span className={`target target-${kind}`} style={style} title={kind === "all" ? "For everyone in the room" : kind === "user" ? "For you" : `For @${target}`}>
+      &rarr; @{target}
+    </span>
+  );
+}
+
 function Resolve({ message, peers, roomId, onResolve }: { message: ChatMessage } & Omit<FeedProps, "messages">) {
   const [handle, setHandle] = useState(message.sender.trust === "claimed" ? message.sender.handle : (peers[0]?.handle ?? ""));
   return (
@@ -58,7 +69,7 @@ function Resolve({ message, peers, roomId, onResolve }: { message: ChatMessage }
   );
 }
 
-function OutboxView({ entry, connected, onRetry, onDiscard }: { entry: QueuedMessage } & Pick<FeedProps, "connected" | "onRetry" | "onDiscard">) {
+function OutboxView({ entry, connected, onRetry, onDiscard, peers }: { entry: QueuedMessage } & Pick<FeedProps, "connected" | "onRetry" | "onDiscard" | "peers">) {
   const mark = outboxMark(entry, connected);
   return (
     <article className="message from-user outbox" style={{ "--tint": USER_TINT } as CSSProperties}>
@@ -66,7 +77,7 @@ function OutboxView({ entry, connected, onRetry, onDiscard }: { entry: QueuedMes
         <span className="badge" style={{ background: "hsl(212 55% 38%)" }}>
           user
         </span>
-        <span className="target">&rarr; @{parseMention(entry.text).target}</span>
+        <TargetBadge target={parseMention(entry.text).target} peers={peers} />
         <span className={`mark ${mark.tone}`}>{mark.text}</span>
         <time>{new Date(entry.createdAt).toLocaleTimeString()}</time>
       </header>
@@ -155,7 +166,7 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
           {message.sender.handle}
         </button>
         {message.sender.trust !== "verified" && <span className="trust">{message.sender.trust}</span>}
-        <span className="target">&rarr; @{message.target}</span>
+        <TargetBadge target={message.target} peers={props.peers} />
         {message.state !== "routed" && message.state !== "received" && <span className={`state ${message.state}`}>{message.state}</span>}
         {mark && <DeliveryMarkView message={message} mark={mark} peers={props.peers} />}
         {message.consensus && <span className="state consensus">consensus</span>}
@@ -237,7 +248,7 @@ export function Feed(props: FeedProps) {
           <MessageView key={message.id} {...props} message={message} />
         ))}
         {props.outbox.map((entry) => (
-          <OutboxView key={entry.id} entry={entry} connected={props.connected} onRetry={props.onRetry} onDiscard={props.onDiscard} />
+          <OutboxView key={entry.id} entry={entry} connected={props.connected} onRetry={props.onRetry} onDiscard={props.onDiscard} peers={props.peers} />
         ))}
       </div>
       {!atBottom && (

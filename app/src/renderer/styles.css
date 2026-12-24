@@ -434,6 +434,26 @@ button.mark {
   color: #fff;
 }
 
+.target {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.target-all {
+  border: 1px solid rgb(0 0 0 / 35%);
+  color: #3a4150;
+}
+
+.target-user {
+  background: #8a5a00;
+  color: #fff;
+}
+
+.target-agent {
+  color: #fff;
+}
+
 .state {
   padding: 0 6px;
   border: 1px solid var(--line);
