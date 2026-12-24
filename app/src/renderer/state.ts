@@ -4,10 +4,20 @@ import type { ConnectionStatus } from "../shared/ipc.js";
 /** Messages the hub could not place in a room (sender unresolved) live under this key. */
 export const UNASSIGNED = "";
 
+/** A message the user wrote that the hub has not confirmed yet. `error` is set once it needs the user's decision. */
+export interface QueuedMessage {
+  id: string;
+  roomId: string;
+  text: string;
+  createdAt: number;
+  error: string | null;
+}
+
 export interface AppState {
   connection: ConnectionStatus;
   rooms: Room[];
   messages: Record<string, ChatMessage[]>;
+  outbox: QueuedMessage[];
   unread: Record<string, number>;
   focused: boolean;
   selected: string | null;
@@ -18,6 +28,7 @@ export const initialState: AppState = {
   connection: { state: "disconnected" },
   rooms: [],
   messages: {},
+  outbox: [],
   unread: {},
   focused: true,
   selected: null,
@@ -27,7 +38,9 @@ export const initialState: AppState = {
 export type Action =
   | { type: "connection"; status: ConnectionStatus }
   | { type: "event"; name: EventName; params: unknown }
-  | { type: "history"; roomId: string; messages: ChatMessage[] }
+  /** `catchUp`: the page was fetched after a reconnect, so messages not seen before count as unread. */
+  | { type: "history"; roomId: string; messages: ChatMessage[]; catchUp?: boolean }
+  | { type: "outbox"; entries: QueuedMessage[] }
   | { type: "room"; room: Room }
   | { type: "select"; roomId: string | null }
   | { type: "focus"; focused: boolean }
@@ -58,6 +71,8 @@ function upsert(list: ChatMessage[] | undefined, incoming: ChatMessage[]): ChatM
   return [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
 }
 
+const isFromUser = (message: ChatMessage) => message.sender.handle === USER_HANDLE && message.sender.trust === "verified";
+
 function withMessage(state: AppState, name: "message_created" | "message_updated", message: ChatMessage): AppState {
   const key = message.roomId || UNASSIGNED;
   const known = hasMessage(state.messages, message.id);
@@ -67,8 +82,7 @@ function withMessage(state: AppState, name: "message_created" | "message_updated
     messages[room] = room === key ? list : list.filter((m) => m.id !== message.id);
   }
   messages[key] = upsert(messages[key], [message]);
-  const fromUser = message.sender.handle === USER_HANDLE && message.sender.trust === "verified";
-  const countUnread = name === "message_created" && !known && !fromUser && (key !== state.selected || !state.focused);
+  const countUnread = name === "message_created" && !known && !isFromUser(message) && (key !== state.selected || !state.focused);
   const unread = countUnread ? { ...state.unread, [key]: (state.unread[key] ?? 0) + 1 } : state.unread;
   return { ...state, messages, unread };
 }
@@ -122,8 +136,15 @@ export function reduce(state: AppState, action: Action): AppState {
       return { ...state, connection: action.status };
     case "event":
       return applyEvent(state, action.name, action.params);
-    case "history":
-      return { ...state, messages: { ...state.messages, [action.roomId]: upsert(state.messages[action.roomId], action.messages) } };
+    case "history": {
+      const messages = { ...state.messages, [action.roomId]: upsert(state.messages[action.roomId], action.messages) };
+      const fresh = action.catchUp ? action.messages.filter((m) => !hasMessage(state.messages, m.id) && !isFromUser(m)).length : 0;
+      const countUnread = fresh > 0 && (action.roomId !== state.selected || !state.focused);
+      const unread = countUnread ? { ...state.unread, [action.roomId]: (state.unread[action.roomId] ?? 0) + fresh } : state.unread;
+      return { ...state, messages, unread };
+    }
+    case "outbox":
+      return { ...state, outbox: action.entries };
     case "room":
       return { ...state, rooms: replaceRoom(state.rooms, action.room) };
     case "select":

@@ -8,12 +8,11 @@ export interface ComposerHandle {
 
 interface Props {
   handles: string[];
-  disabled: boolean;
   onSend(text: string): void;
   ref?: Ref<ComposerHandle>;
 }
 
-export function Composer({ handles, disabled, onSend, ref }: Props) {
+export function Composer({ handles, onSend, ref }: Props) {
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
   const [choice, setChoice] = useState(0);
@@ -48,7 +47,7 @@ export function Composer({ handles, disabled, onSend, ref }: Props) {
 
   const submit = () => {
     const body = text.trim();
-    if (body && !disabled) {
+    if (body) {
       onSend(body);
       setText("");
       setCaret(0);
@@ -106,7 +105,7 @@ export function Composer({ handles, disabled, onSend, ref }: Props) {
           }
         }}
       />
-      <button type="button" className="send" disabled={disabled || !text.trim()} onClick={submit}>
+      <button type="button" className="send" disabled={!text.trim()} onClick={submit}>
         Send
       </button>
     </div>

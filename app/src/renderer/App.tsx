@@ -10,7 +10,7 @@ import { SettingsDialog } from "./Settings.js";
 import { totalUnread, UNASSIGNED } from "./state.js";
 import { createStore, PAGE } from "./store.js";
 
-const store = createStore(window.tavern);
+const store = createStore(window.tavern, window.localStorage);
 
 function RoomHeader({ room, onMention }: { room: Room; onMention(handle: string): void }) {
   const [max, setMax] = useState(String(room.maxAutoTurns));
@@ -91,11 +91,13 @@ export function App() {
     }
   }, [info, unreadTotal]);
 
+  // Not keyed on `connected`: the store's catch-up reloads the rooms after a reconnect and counts what was missed as unread.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loads when the room changes only
   useEffect(() => {
     if (connected && selected && selected !== UNASSIGNED) {
       store.loadHistory(selected).catch(() => undefined);
     }
-  }, [connected, selected]);
+  }, [selected]);
 
   const withAgents = state.rooms.filter((r) => r.peers.length > 0);
   const withoutAgents = state.rooms.filter((r) => r.peers.length === 0);
@@ -184,6 +186,10 @@ export function App() {
             <Feed
               key={selected}
               messages={messages}
+              outbox={state.outbox.filter((e) => e.roomId === selected)}
+              connected={connected}
+              onRetry={(id) => void store.retry(id)}
+              onDiscard={store.discard}
               peers={room?.peers ?? []}
               roomId={room?.id ?? null}
               onMention={room ? mention : undefined}
@@ -191,7 +197,7 @@ export function App() {
               pageSize={PAGE}
               onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)}
             />
-            {room && <Composer ref={composer} handles={room.peers.map((p) => p.handle)} disabled={!connected} onSend={(text) => store.send(room.id, text)} />}
+            {room && <Composer ref={composer} handles={room.peers.map((p) => p.handle)} onSend={(text) => store.send(room.id, text)} />}
           </>
         )}
       </main>
