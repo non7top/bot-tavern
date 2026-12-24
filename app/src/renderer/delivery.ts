@@ -1,4 +1,4 @@
-import type { ChatMessage } from "@bot-tavern/protocol";
+import type { ChatMessage, PeerInfo } from "@bot-tavern/protocol";
 
 export interface DeliveryMark {
   text: string;
@@ -33,6 +33,38 @@ export function deliveryMark(message: ChatMessage): DeliveryMark | null {
     parts.push(`${waiting} held`);
   }
   return { text: parts.join(", "), tone: delivered === total ? "ok" : "partial" };
+}
+
+export interface DeliveryRow {
+  handle: string;
+  outcome: string;
+  reason: string | null;
+  tone: DeliveryMark["tone"];
+}
+
+/** One row per recipient for the popup on the marker: who got the message, who did not, and why. */
+export function deliveryRows(message: ChatMessage, peers: readonly Pick<PeerInfo, "handle" | "muted">[]): DeliveryRow[] {
+  return message.deliveries.map((d) => {
+    const addressed = message.target === "all" || message.target === d.handle;
+    const scope = addressed
+      ? message.target === "all"
+        ? "the message was for everyone"
+        : "the message was for it"
+      : `the message was for @${message.target}, it only gets a copy`;
+    switch (d.status) {
+      case "delivered":
+        return { handle: d.handle, outcome: "received", reason: scope, tone: "ok" };
+      case "queued":
+        return { handle: d.handle, outcome: "waiting", reason: `${scope}; the copy is held and sent with its next message`, tone: "partial" };
+      case "failed":
+        return { handle: d.handle, outcome: "failed", reason: d.error ?? "error", tone: "bad" };
+      default: {
+        const muted = peers.find((p) => p.handle === d.handle)?.muted === true;
+        const reason = muted ? "muted, sent when unmuted" : message.state === "held" ? "room paused, sent when it resumes" : "waiting";
+        return { handle: d.handle, outcome: "waiting", reason, tone: "partial" };
+      }
+    }
+  });
 }
 
 /** The marker on a message the hub has not accepted yet: waiting for the link, on its way, or needing the user's decision. */
