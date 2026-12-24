@@ -10,6 +10,7 @@ import { errorText, log } from "./log.js";
 import { Network, parseListen } from "./network.js";
 import { type HubPaths, resolvePaths } from "./paths.js";
 import { HubServer } from "./server.js";
+import { startTitle } from "./title.js";
 import { HUB_VERSION } from "./version.js";
 
 const USAGE = `usage: bot-tavern-hub <command> [--socket PATH] [--state-dir DIR]
@@ -94,10 +95,15 @@ async function run(paths: HubPaths, listen: Parsed["listen"]): Promise<void> {
   } else {
     log("INFO", "no network port: add --listen HOST:PORT to accept encrypted connections from other machines");
   }
+  const stopTitle = startTitle("bot-tavern-hub", () => ({
+    clients: server.clientCount,
+    agents: daemon.hub.listRooms().reduce((sum, room) => sum + room.peers.length, 0),
+  }));
   await new Promise<void>((resolve) => {
     process.once("SIGINT", resolve);
     process.once("SIGTERM", resolve);
   });
+  stopTitle();
   fs.rmSync(paths.pidPath, { force: true });
   await network?.stop();
   await server.close();

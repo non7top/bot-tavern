@@ -49,6 +49,10 @@ export class HubServer {
 
   constructor(private readonly hub: Hub) {}
 
+  get clientCount(): number {
+    return this.peers.size;
+  }
+
   setAdmin(handlers: AdminHandlers): void {
     this.admin = handlers;
   }
