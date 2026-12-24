@@ -133,6 +133,45 @@ describe("socket endpoint", () => {
     await expect(client.call("list_rooms", {})).rejects.toThrow("timed out");
   });
 
+  it("drops a link that stops answering pings and reconnects", async () => {
+    server = new FakeServer(socketPath, (request, socket) => {
+      if (request.method === "authenticate") {
+        reply(socket, request.id, { hubName: "operator" });
+      }
+    });
+    await server.listen();
+    client = new HubClient({
+      endpoint: { kind: "socket", path: socketPath },
+      reconnect: fast,
+      heartbeat: { intervalMs: 40, timeoutMs: 40 },
+    });
+    const details: (string | undefined)[] = [];
+    client.onState((state, detail) => state === "disconnected" && details.push(detail));
+    await client.start();
+    await until(() => (server?.connections ?? 0) >= 2, "the reconnect after a missed ping");
+    expect(details[0]).toBe("the hub did not answer a ping");
+  });
+
+  it("keeps a link whose hub answers pings, even with an error", async () => {
+    server = new FakeServer(socketPath, (request, socket) => {
+      if (request.method === "authenticate") {
+        reply(socket, request.id, { hubName: "operator" });
+      } else if (request.method === "ping") {
+        fail(socket, request.id, -32601, "unknown method ping");
+      }
+    });
+    await server.listen();
+    client = new HubClient({
+      endpoint: { kind: "socket", path: socketPath },
+      reconnect: fast,
+      heartbeat: { intervalMs: 40, timeoutMs: 40 },
+    });
+    await client.start();
+    await wait(300);
+    expect(server.connections).toBe(1);
+    expect(client.state).toBe("connected");
+  });
+
   it("fails pending requests when the connection drops, then reconnects", async () => {
     server = new FakeServer(socketPath, (request, socket) => {
       if (request.method === "list_rooms") {

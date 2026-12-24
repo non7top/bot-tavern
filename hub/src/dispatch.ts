@@ -66,6 +66,7 @@ const handlers: Handlers = {
     }
     return { hubName: HUB_PEER_NAME, hubVersion: hub.version };
   },
+  ping: () => ({}),
   list_rooms: (hub) => ({ rooms: hub.listRooms() }),
   list_messages: (hub, p) => ({ messages: hub.listMessages(str(p, "roomId"), optInt(p, "before"), optInt(p, "limit")) }),
   send_message: async (hub, p) => ({ messageId: (await hub.sendUserMessage(str(p, "roomId"), str(p, "text"))).id }),

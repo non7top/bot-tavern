@@ -3,7 +3,7 @@ import { type KeyPair, NkResponder } from "noise-nk";
 import { AUTH_MAX_LINE, type AuthDeps, ServerAuth } from "./auth.js";
 import { encodeFrame, FrameSplitter } from "./frames.js";
 import { type ChannelHandlers, Link, type SecureChannel } from "./link.js";
-import { OP_HELLO, OP_KEY } from "./wire.js";
+import { KEEPALIVE_MS, OP_HELLO, OP_KEY } from "./wire.js";
 
 export interface PeerInfo {
   address: string;
@@ -74,6 +74,7 @@ export class SecureListener {
     }
     this.pending++;
     this.sockets.add(socket);
+    socket.setKeepAlive(true, KEEPALIVE_MS);
     let waiting = true;
     const leavePending = () => {
       if (waiting) {

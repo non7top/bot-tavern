@@ -118,6 +118,11 @@ describe("rpc", () => {
     expect((reply.result as { rooms: { id: string }[] }).rooms.map((r) => r.id)).toEqual([ROOM]);
   });
 
+  it("answers ping with an empty result", async () => {
+    const client = await connect();
+    expect((await client.call("ping")).result).toEqual({});
+  });
+
   it("routes a user message and pushes the created event to every client", async () => {
     const sender = await connect();
     const watcher = await connect();
