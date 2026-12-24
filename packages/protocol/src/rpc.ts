@@ -4,6 +4,7 @@ export type MessageAction = "release" | "archive" | "assign";
 
 export interface CommandMap {
   authenticate: { params: { token: string; protocol: number }; result: { hubName: string; hubVersion?: string } };
+  ping: { params: Record<string, never>; result: Record<string, never> };
   list_rooms: { params: Record<string, never>; result: { rooms: Room[] } };
   list_messages: { params: { roomId: string; before?: number; limit?: number }; result: { messages: ChatMessage[] } };
   send_message: { params: { roomId: string; text: string }; result: { messageId: string } };
@@ -30,6 +31,7 @@ export type CommandName = keyof CommandMap;
 /** Every command, for allowlists. The `satisfies` and the check below fail to compile when one is added to CommandMap alone. */
 export const COMMAND_NAMES = [
   "authenticate",
+  "ping",
   "list_rooms",
   "list_messages",
   "send_message",

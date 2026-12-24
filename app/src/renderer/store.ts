@@ -1,22 +1,114 @@
 import type { ChatMessage, CommandName, Room } from "@bot-tavern/protocol";
 import type { ConnectionStatus, TavernApi } from "../shared/ipc.js";
-import { type Action, type AppState, initialState, reduce } from "./state.js";
+import { type Action, type AppState, initialState, type QueuedMessage, reduce, UNASSIGNED } from "./state.js";
 
 export type Store = ReturnType<typeof createStore>;
 
 export const PAGE = 200;
 
-export function createStore(api: TavernApi) {
-  let state: AppState = initialState;
+export const OUTBOX_KEY = "bot-tavern.outbox";
+
+export interface OutboxStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function loadOutbox(storage: OutboxStorage | undefined): QueuedMessage[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(OUTBOX_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter(
+      (e): e is QueuedMessage =>
+        typeof e?.id === "string" &&
+        typeof e.roomId === "string" &&
+        typeof e.text === "string" &&
+        typeof e.createdAt === "number" &&
+        (e.error === null || typeof e.error === "string"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The request left but no success came back, so the hub may still have taken it: resending on its own could post it twice. */
+function unconfirmed(error: unknown): string {
+  const text = errorText(error).replace(/^Error invoking remote method '[^']*': (Error: )?/, "");
+  return `not confirmed (${text}); check the feed before sending it again`;
+}
+
+/** `storage` keeps queued messages across a restart of the app. */
+export function createStore(api: TavernApi, storage?: OutboxStorage) {
+  let state: AppState = { ...initialState, outbox: loadOutbox(storage) };
   const listeners = new Set<() => void>();
 
   const dispatch = (action: Action) => {
     const next = reduce(state, action);
     if (next !== state) {
+      const outboxChanged = next.outbox !== state.outbox;
       state = next;
+      if (outboxChanged) {
+        try {
+          storage?.setItem(OUTBOX_KEY, JSON.stringify(state.outbox));
+        } catch {
+          // a full or blocked storage must not stop the send
+        }
+      }
       for (const listener of listeners) {
         listener();
       }
+    }
+  };
+
+  const setOutbox = (entries: QueuedMessage[]) => dispatch({ type: "outbox", entries });
+  const patchEntry = (id: string, error: string | null) =>
+    setOutbox(state.outbox.map((e) => (e.id === id ? { ...e, error } : e)));
+
+  let flushing = false;
+  /** Sends queued messages one at a time, in order. A refusal or an unconfirmed send stops that one for the user to decide. */
+  const flushOutbox = async () => {
+    if (flushing) {
+      return;
+    }
+    flushing = true;
+    try {
+      while (state.connection.state === "connected") {
+        const entry = state.outbox.find((e) => e.error === null);
+        if (!entry) {
+          return;
+        }
+        try {
+          await api.call("send_message", { roomId: entry.roomId, text: entry.text });
+          setOutbox(state.outbox.filter((e) => e.id !== entry.id));
+        } catch (error) {
+          if (/not connected/.test(errorText(error))) {
+            return;
+          }
+          patchEntry(entry.id, unconfirmed(error));
+        }
+      }
+    } finally {
+      flushing = false;
+    }
+  };
+
+  /** After a reconnect the hub's journal holds what the dropped link never delivered. */
+  const catchUp = () => {
+    const rooms = new Set(Object.keys(state.messages).filter((id) => id !== UNASSIGNED));
+    if (state.selected !== null && state.selected !== UNASSIGNED) {
+      rooms.add(state.selected);
+    }
+    for (const roomId of rooms) {
+      api
+        .call("list_messages", { roomId, limit: PAGE })
+        .then((result) => {
+          const { messages } = result as { messages: ChatMessage[] };
+          dispatch({ type: "history", roomId, messages, catchUp: true });
+        })
+        .catch(() => undefined);
     }
   };
 
@@ -61,6 +153,8 @@ export function createStore(api: TavernApi) {
     }
     if (!wasConnected) {
       syncRooms();
+      catchUp();
+      void flushOutbox();
     }
   };
 
@@ -105,7 +199,16 @@ export function createStore(api: TavernApi) {
       dispatch({ type: "history", roomId, messages });
       return messages.length;
     },
-    send: (roomId: string, text: string) => call("send_message", { roomId, text }),
+    /** Queues the message and sends it as soon as the hub is connected; it stays in the outbox until the hub accepts it. */
+    async send(roomId: string, text: string) {
+      setOutbox([...state.outbox, { id: crypto.randomUUID(), roomId, text, createdAt: Date.now(), error: null }]);
+      await flushOutbox();
+    },
+    retry(id: string) {
+      patchEntry(id, null);
+      return flushOutbox();
+    },
+    discard: (id: string) => setOutbox(state.outbox.filter((e) => e.id !== id)),
     resume: (roomId: string, turns?: number) => roomCall("resume_room", { roomId, turns }),
     setAutoTurns: (roomId: string, max: number) => roomCall("set_auto_turns", { roomId, max }),
     mute: (roomId: string, handle: string, muted: boolean) => roomCall("mute_peer", { roomId, handle, muted }),

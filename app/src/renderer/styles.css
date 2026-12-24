@@ -344,6 +344,11 @@ button.badge:disabled {
   border-left-color: #2f6fd6;
 }
 
+.message.outbox {
+  opacity: 0.85;
+  border-left-style: dashed;
+}
+
 .message.to-user {
   border-left-color: var(--warn);
 }

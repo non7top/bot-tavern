@@ -27,6 +27,8 @@ export interface ClientOptions {
   requestTimeoutMs?: number;
   /** Delay between reconnect attempts doubles from `minMs` up to `maxMs`. `false` makes the first failure final. */
   reconnect?: { minMs: number; maxMs: number } | false;
+  /** A link that stays silent for `intervalMs` is pinged; no reply within `timeoutMs` drops it so the reconnect loop takes over. `false` turns it off. */
+  heartbeat?: { intervalMs: number; timeoutMs: number } | false;
   onLog?: (text: string) => void;
 }
 
@@ -42,6 +44,7 @@ interface SessionEnd {
 }
 
 const DEFAULT_RECONNECT = { minMs: 500, maxMs: 10000 };
+const DEFAULT_HEARTBEAT = { intervalMs: 10000, timeoutMs: 10000 };
 
 export class HubClient {
   state: ConnectionState = "disconnected";
@@ -60,6 +63,9 @@ export class HubClient {
   private loopDone: Promise<void> = Promise.resolve();
   private wake: (() => void) | null = null;
   private wakeTimer: NodeJS.Timeout | null = null;
+  private heartbeat: NodeJS.Timeout | null = null;
+  private lastRx = 0;
+  private dropReason: string | null = null;
 
   constructor(private readonly options: ClientOptions) {}
 
@@ -82,6 +88,7 @@ export class HubClient {
     this.first?.reject(new ConnectionLost("client stopped"));
     this.first = null;
     this.wakeTimer && clearTimeout(this.wakeTimer);
+    this.stopHeartbeat();
     this.wake?.();
     this.connection?.close();
     await this.loopDone;
@@ -138,8 +145,11 @@ export class HubClient {
         }
         ended = true;
         this.connection = null;
-        this.failPending(new ConnectionLost(reason));
-        resolve({ authenticated, error: new ConnectionLost(reason) });
+        this.stopHeartbeat();
+        const why = this.dropReason ?? reason;
+        this.dropReason = null;
+        this.failPending(new ConnectionLost(why));
+        resolve({ authenticated, error: new ConnectionLost(why) });
       };
       openConnection(this.options.endpoint, {
         onLine: (line) => this.onLine(line),
@@ -154,6 +164,7 @@ export class HubClient {
             this.hubName = reply.hubName;
             this.hubVersion = reply.hubVersion ?? null;
             authenticated = true;
+            this.startHeartbeat(connection);
             this.setState("connected");
             this.first?.resolve();
             this.first = null;
@@ -169,7 +180,36 @@ export class HubClient {
     });
   }
 
-  private request(method: string, params: unknown): Promise<unknown> {
+  /** Any frame from the hub, an error reply included, proves the link is alive; only silence drops it. */
+  private startHeartbeat(connection: Connection): void {
+    const policy = this.options.heartbeat === false ? null : (this.options.heartbeat ?? DEFAULT_HEARTBEAT);
+    this.stopHeartbeat();
+    if (!policy) {
+      return;
+    }
+    this.lastRx = Date.now();
+    this.heartbeat = setInterval(() => {
+      if (this.connection !== connection || Date.now() - this.lastRx < policy.intervalMs) {
+        return;
+      }
+      this.request("ping", {}, policy.timeoutMs).catch((error: unknown) => {
+        if (this.connection === connection && error instanceof ConnectionLost) {
+          this.dropReason = "the hub did not answer a ping";
+          this.options.onLog?.("the hub did not answer a ping, reconnecting");
+          connection.close();
+        }
+      });
+    }, Math.max(1, Math.floor(policy.intervalMs / 2)));
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeat) {
+      clearInterval(this.heartbeat);
+      this.heartbeat = null;
+    }
+  }
+
+  private request(method: string, params: unknown, timeoutMs?: number): Promise<unknown> {
     const connection = this.connection;
     if (!connection) {
       return Promise.reject(new ConnectionLost("not connected"));
@@ -179,13 +219,14 @@ export class HubClient {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new ConnectionLost(`${method} timed out`));
-      }, this.options.requestTimeoutMs ?? 15000);
+      }, timeoutMs ?? this.options.requestTimeoutMs ?? 15000);
       this.pending.set(id, { resolve, reject, timer });
       connection.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
     });
   }
 
   private onLine(line: string): void {
+    this.lastRx = Date.now();
     let frame: { id?: unknown; result?: unknown; error?: { code?: number; message?: string }; method?: unknown; params?: unknown };
     try {
       frame = JSON.parse(line);

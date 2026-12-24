@@ -4,7 +4,7 @@ import { helloLine, parseChallenge, parseReply, proofLine } from "./auth.js";
 import { encodeFrame, FrameSplitter } from "./frames.js";
 import { clientKeyId, type Identity } from "./identity.js";
 import { type ChannelHandlers, Link, type SecureChannel } from "./link.js";
-import { OP_HELLO, OP_KEY } from "./wire.js";
+import { KEEPALIVE_MS, OP_HELLO, OP_KEY } from "./wire.js";
 
 const KEY_BYTES = 32;
 
@@ -65,6 +65,7 @@ export function connectSecure(address: Address & { hubKey: Buffer }, handlers: C
   return new Promise((resolve, reject) => {
     const initiator = new NkInitiator({ remoteStatic: address.hubKey });
     const socket = net.connect({ host: address.host, port: address.port });
+    socket.setKeepAlive(true, KEEPALIVE_MS);
     const frames = new FrameSplitter();
     let link: Link | null = null;
     let settled = false;

@@ -1,12 +1,18 @@
-import type { ChatMessage, PeerInfo } from "@bot-tavern/protocol";
+import { type ChatMessage, parseMention, type PeerInfo } from "@bot-tavern/protocol";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { agentLook, peerDetails } from "./agents.js";
-import { deliveryMark } from "./delivery.js";
+import { deliveryMark, outboxMark } from "./delivery.js";
 import { MessageMarkdown } from "./Markdown.js";
 import { nearBottom } from "./scroll.js";
+import type { QueuedMessage } from "./state.js";
 
 interface FeedProps {
   messages: ChatMessage[];
+  /** Messages of this room the hub has not accepted yet, shown after the others. */
+  outbox: QueuedMessage[];
+  connected: boolean;
+  onRetry(id: string): void;
+  onDiscard(id: string): void;
   peers: PeerInfo[];
   roomId: string | null;
   /** A click on a sender's name addresses the next message to them. */
@@ -52,6 +58,33 @@ function Resolve({ message, peers, roomId, onResolve }: { message: ChatMessage }
   );
 }
 
+function OutboxView({ entry, connected, onRetry, onDiscard }: { entry: QueuedMessage } & Pick<FeedProps, "connected" | "onRetry" | "onDiscard">) {
+  const mark = outboxMark(entry, connected);
+  return (
+    <article className="message from-user outbox" style={{ "--tint": USER_TINT } as CSSProperties}>
+      <header>
+        <span className="badge" style={{ background: "hsl(212 55% 38%)" }}>
+          user
+        </span>
+        <span className="target">&rarr; @{parseMention(entry.text).target}</span>
+        <span className={`mark ${mark.tone}`}>{mark.text}</span>
+        <time>{new Date(entry.createdAt).toLocaleTimeString()}</time>
+      </header>
+      <MessageMarkdown content={entry.text} />
+      {entry.error !== null && (
+        <div className="resolve">
+          <button type="button" onClick={() => onRetry(entry.id)}>
+            Send again
+          </button>
+          <button type="button" onClick={() => onDiscard(entry.id)}>
+            Discard
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages">) {
   const { message, onMention } = props;
   const sender = props.peers.find((p) => p.handle === message.sender.handle);
@@ -92,8 +125,8 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
 export function Feed(props: FeedProps) {
   const list = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
-  const [seen, setSeen] = useState(props.messages.length);
-  const count = props.messages.length;
+  const [seen, setSeen] = useState(props.messages.length + props.outbox.length);
+  const count = props.messages.length + props.outbox.length;
 
   const toBottom = () => {
     const el = list.current;
@@ -149,13 +182,16 @@ export function Feed(props: FeedProps) {
   return (
     <div className="feed-wrap">
       <div className="feed" ref={list} onScroll={onScroll}>
-        {props.onLoadOlder && more && count >= page && (
+        {props.onLoadOlder && more && props.messages.length >= page && (
           <button type="button" className="older" disabled={loading} onClick={() => void loadOlder()}>
             {loading ? "Loading..." : "Load older messages"}
           </button>
         )}
         {props.messages.map((message) => (
           <MessageView key={message.id} {...props} message={message} />
+        ))}
+        {props.outbox.map((entry) => (
+          <OutboxView key={entry.id} entry={entry} connected={props.connected} onRetry={props.onRetry} onDiscard={props.onDiscard} />
         ))}
       </div>
       {!atBottom && (

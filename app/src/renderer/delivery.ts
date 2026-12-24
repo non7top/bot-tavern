@@ -34,3 +34,11 @@ export function deliveryMark(message: ChatMessage): DeliveryMark | null {
   }
   return { text: parts.join(", "), tone: delivered === total ? "ok" : "partial" };
 }
+
+/** The marker on a message the hub has not accepted yet: waiting for the link, on its way, or needing the user's decision. */
+export function outboxMark(entry: { error: string | null }, connected: boolean): DeliveryMark {
+  if (entry.error !== null) {
+    return { text: entry.error, tone: "bad" };
+  }
+  return connected ? { text: "sending...", tone: "pending" } : { text: "queued, sends when the hub is back", tone: "pending" };
+}
