@@ -1,12 +1,45 @@
 import type { ChatMessage } from "@bot-tavern/protocol";
 import { describe, expect, it } from "vitest";
-import { deliveryMark, outboxMark } from "./delivery.js";
+import { deliveryMark, deliveryRows, outboxMark } from "./delivery.js";
 
 const message = (state: ChatMessage["state"], statuses: string[]): ChatMessage =>
   ({
     state,
     deliveries: statuses.map((status, i) => ({ handle: `a${i}`, status, attempts: 1, error: null })),
   }) as unknown as ChatMessage;
+
+describe("deliveryRows", () => {
+  const rowsFor = (state: ChatMessage["state"], statuses: string[], muted: string[] = [], target = "all") =>
+    deliveryRows(
+      { ...message(state, statuses), target },
+      statuses.map((_, i) => ({ handle: `a${i}`, muted: muted.includes(`a${i}`) })),
+    );
+
+  it("lists each recipient with what happened", () => {
+    const rows = rowsFor("routed", ["delivered", "queued"]);
+    expect(rows.map((r) => [r.handle, r.outcome])).toEqual([
+      ["a0", "received"],
+      ["a1", "waiting"],
+    ]);
+    expect(rows[0]?.reason).toBe("the message was for everyone");
+    expect(rows[1]?.reason).toContain("held and sent with its next message");
+  });
+
+  it("says when a recipient only got a copy of a message for someone else", () => {
+    expect(rowsFor("routed", ["queued"], [], "user")[0]?.reason).toContain("was for @user, it only gets a copy");
+    expect(rowsFor("routed", ["delivered"], [], "a0")[0]?.reason).toBe("the message was for it");
+  });
+
+  it("gives the error of a failed delivery", () => {
+    const failed = { state: "failed", deliveries: [{ handle: "a0", status: "failed", attempts: 2, error: "socket closed" }] } as unknown as ChatMessage;
+    expect(deliveryRows(failed, [])[0]).toMatchObject({ outcome: "failed", reason: "socket closed", tone: "bad" });
+  });
+
+  it("tells a muted recipient from a paused room", () => {
+    expect(rowsFor("held", ["pending"], ["a0"])[0]?.reason).toContain("muted");
+    expect(rowsFor("held", ["pending"])[0]?.reason).toContain("paused");
+  });
+});
 
 describe("deliveryMark", () => {
   it("says sending while the hub has not finished", () => {

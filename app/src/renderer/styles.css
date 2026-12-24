@@ -323,6 +323,64 @@ button.badge:disabled {
   border-radius: 3px;
 }
 
+button.mark {
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mark-box {
+  position: relative;
+}
+
+.delivery-popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: grid;
+  gap: 4px;
+  min-width: 260px;
+  max-width: 420px;
+  padding: 8px 10px;
+  background: #fff;
+  color: #1b1f27;
+  border: 1px solid rgb(0 0 0 / 25%);
+  border-radius: 4px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+}
+
+.delivery-intro {
+  color: #5a6272;
+}
+
+.delivery-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.delivery-handle {
+  font-weight: 600;
+}
+
+.delivery-outcome.ok {
+  color: #1f6b3f;
+}
+
+.delivery-outcome.partial {
+  color: #8a5a00;
+}
+
+.delivery-outcome.bad {
+  color: #a1232f;
+}
+
+.delivery-reason {
+  flex-basis: 100%;
+  color: #5a6272;
+}
+
 .mark.pending {
   color: #5a6272;
 }
@@ -373,6 +431,26 @@ button.badge:disabled {
 .badge {
   padding: 1px 8px;
   border-radius: 10px;
+  color: #fff;
+}
+
+.target {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.target-all {
+  border: 1px solid rgb(0 0 0 / 35%);
+  color: #3a4150;
+}
+
+.target-user {
+  background: #8a5a00;
+  color: #fff;
+}
+
+.target-agent {
   color: #fff;
 }
 
