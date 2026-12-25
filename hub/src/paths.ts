@@ -11,7 +11,10 @@ export interface HubPaths {
   keyPath: string;
   clientsPath: string;
   /** Default role text per agent label, edited through the hub. */
-  rolesPath: string;}
+  rolesPath: string;
+  /** The rooms the user made and who was invited to them. */
+  customRoomsPath: string;
+}
 
 /** State lives under XDG_STATE_HOME; the socket under XDG_RUNTIME_DIR when there is one, else beside the state. */
 export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): HubPaths {
@@ -26,5 +29,6 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home = os.hom
     keyPath: path.join(stateDir, "hub.key"),
     clientsPath: path.join(stateDir, "allowed-clients.json"),
     rolesPath: path.join(stateDir, "roles.json"),
+    customRoomsPath: path.join(stateDir, "rooms.json"),
   };
 }

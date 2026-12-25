@@ -3,6 +3,7 @@ export const DEFAULT_HUB_PORT = 8765;
 export const HUB_PEER_NAME = "operator";
 export const USER_HANDLE = "user";
 export const ALL_HANDLE = "all";
+export const MAX_ROOM_TITLE_LENGTH = 80;
 
 export type PeerStatus = "idle" | "thinking" | "offline";
 
@@ -31,6 +32,8 @@ export interface PeerInfo {
   muted: boolean;
   /** The role set for this session, else the default for its agent, else empty. */
   rolePrompt: string;
+  /** Moved here by the user from its directory's room. */
+  invited: boolean;
 }
 
 /** Default role text per agent label. */
@@ -56,6 +59,8 @@ export interface RulesInfo {
 export interface Room {
   id: string;
   title: string;
+  /** Made by the user; its members are invited, not grouped by directory. */
+  custom: boolean;
   maxAutoTurns: number;
   remainingTurns: number;
   paused: boolean;

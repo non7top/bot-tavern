@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type AgentRoles, assignHandles, type PeerInfo, type PeerStatus } from "@bot-tavern/protocol";
 import { RoomState } from "@bot-tavern/hub-core";
+import type { CustomRoom } from "./rooms.js";
 
 export interface ScannedSession {
   name: string;
@@ -26,6 +28,7 @@ export interface RegistryOptions {
   realpath?: (p: string) => string;
   /** Role text a session gets when none was set for it, by agent label. */
   agentRoles?: AgentRoles;
+  customRooms?: readonly CustomRoom[];
 }
 
 interface Prefs {
@@ -34,6 +37,10 @@ interface Prefs {
 }
 
 type Keyed = ScannedSession & { key: string };
+
+// A directory room's id is an absolute path, so the prefix cannot clash with one.
+const CUSTOM_PREFIX = "room:";
+const isCustomId = (id: string) => id.startsWith(CUSTOM_PREFIX);
 
 function lenientRealpath(p: string): string {
   try {
@@ -54,10 +61,74 @@ export class Registry {
   private readonly responders = new Map<string, string>();
   private readonly realpath: (p: string) => string;
   private roles: AgentRoles;
+  /** Invitations by target room: the user's own rooms, and directory rooms that have guests. */
+  private readonly custom = new Map<string, CustomRoom>();
+  private readonly homes = new Map<string, string>();
 
   constructor(private readonly options: RegistryOptions) {
     this.realpath = options.realpath ?? lenientRealpath;
     this.roles = { ...options.agentRoles };
+    for (const saved of options.customRooms ?? []) {
+      this.custom.set(saved.id, { ...saved, members: [...saved.members] });
+      if (!saved.closed && isCustomId(saved.id)) {
+        this.addCustom(saved.id, saved.title);
+      }
+    }
+  }
+
+  customRooms(): CustomRoom[] {
+    return [...this.custom.values()].map((room) => ({ ...room, members: [...room.members] }));
+  }
+
+  createRoom(title: string): RoomState {
+    const id = `${CUSTOM_PREFIX}${randomUUID()}`;
+    this.custom.set(id, { id, title, members: [], closed: false });
+    return this.addCustom(id, title);
+  }
+
+  /** Takes effect at the next sync. */
+  invite(roomId: string, sessionId: string): void {
+    this.dismiss(sessionId);
+    if (this.homes.get(sessionId) === roomId) {
+      return;
+    }
+    const entry = this.custom.get(roomId) ?? { id: roomId, title: this.rooms.get(roomId)?.title ?? roomId, members: [], closed: false };
+    entry.members.push(sessionId);
+    this.custom.set(roomId, entry);
+  }
+
+  /** Takes the session out of whatever custom room holds it; the next sync puts it back by directory. */
+  dismiss(sessionId: string): void {
+    for (const room of this.custom.values()) {
+      room.members = room.members.filter((member) => member !== sessionId);
+    }
+  }
+
+  /** The room stays on file as closed; its members must have been dismissed and synced out first. */
+  closeRoom(roomId: string): void {
+    const saved = this.custom.get(roomId);
+    if (saved) {
+      saved.closed = true;
+      this.rooms.delete(roomId);
+      this.responders.delete(roomId);
+    }
+  }
+
+  findBySessionId(sessionId: string): { room: RoomState; peer: PeerInfo } | null {
+    for (const room of this.rooms.values()) {
+      for (const peer of room.peers.values()) {
+        if (peer.sessionId === sessionId) {
+          return { room, peer };
+        }
+      }
+    }
+    return null;
+  }
+
+  private addCustom(id: string, title: string): RoomState {
+    const room = new RoomState(id, title, this.options.maxAutoTurns, true);
+    this.rooms.set(id, room);
+    return room;
   }
 
   agentRoles(): AgentRoles {
@@ -92,13 +163,21 @@ export class Registry {
       uses.set(s.sessionId, (uses.get(s.sessionId) ?? 0) + 1);
     }
     const groups = new Map<string, Keyed[]>();
+    const invited = new Map<string, string>();
+    for (const room of this.custom.values()) {
+      for (const member of room.closed ? [] : room.members) {
+        invited.set(member, room.id);
+      }
+    }
     for (const session of live) {
-      const roomId = this.realpath(session.projectPath || session.cwd);
+      const unique = session.sessionId !== "" && uses.get(session.sessionId) === 1;
+      const key = unique ? session.sessionId : `${session.pid}-${session.sessionId || "x"}`;
+      const home = this.realpath(session.projectPath || session.cwd);
+      this.homes.set(key, home);
+      const roomId = invited.get(key) ?? home;
       if (!roomId) {
         continue;
       }
-      const unique = session.sessionId !== "" && uses.get(session.sessionId) === 1;
-      const key = unique ? session.sessionId : `${session.pid}-${session.sessionId || "x"}`;
       const group = groups.get(roomId) ?? [];
       group.push({ ...session, key });
       groups.set(roomId, group);
@@ -184,6 +263,7 @@ export class Registry {
         status: statusOf(session.status),
         muted: prefs.muted,
         rolePrompt: this.roleOf(session.key, session.agent),
+        invited: this.homes.get(session.key) !== room.id,
       };
       next.set(handle, peer);
       const old = before.get(session.key);

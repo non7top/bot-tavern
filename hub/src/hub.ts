@@ -6,6 +6,7 @@ import {
   HUB_PEER_NAME,
   DEFAULT_HUB_SETTINGS,
   type HubSettings,
+  MAX_ROOM_TITLE_LENGTH,
   MAX_RULES_LENGTH,
   type MessageAction,
   type PeerInfo,
@@ -17,6 +18,7 @@ import {
 import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub-core";
 import { DEFAULT_RULES, PreludeTransport } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
+import type { CustomRoom } from "./rooms.js";
 import { type InboundFacts, procParent, resolveSender } from "./sender.js";
 import { HUB_VERSION } from "./version.js";
 
@@ -46,6 +48,8 @@ export interface HubOptions {
   /** The default role per agent label, and where to keep a change. */
   agentRoles?: AgentRoles;
   saveAgentRoles?: (roles: AgentRoles) => void;
+  customRooms?: CustomRoom[];
+  saveCustomRooms?: (rooms: CustomRoom[]) => void;
   /** A verified sender missing from the registry is usually a session that registered a moment ago. */
   resolveRetry?: { attempts: number; delayMs: number };
 }
@@ -71,7 +75,12 @@ export class Hub {
   constructor(private readonly options: HubOptions) {
     this.version = options.version ?? HUB_VERSION;
     this.journal = new Journal(options.journalPath);
-    this.registry = new Registry({ selfPid: options.selfPid, maxAutoTurns: options.maxAutoTurns, agentRoles: options.agentRoles });
+    this.registry = new Registry({
+      selfPid: options.selfPid,
+      maxAutoTurns: options.maxAutoTurns,
+      agentRoles: options.agentRoles,
+      customRooms: options.customRooms,
+    });
     this.transport = new PreludeTransport(
       options.transport,
       (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? [],
@@ -151,6 +160,59 @@ export class Hub {
   async sendUserMessage(roomId: string, text: string): Promise<ChatMessage> {
     const room = this.mustRoom(roomId);
     return this.router.handle(room, { sender: user, peerPid: null, text });
+  }
+
+  createRoom(title: string): Room {
+    const name = title.trim();
+    if (name === "" || name.length > MAX_ROOM_TITLE_LENGTH) {
+      throw new HubError(ERR_INVALID, `a room name needs 1 to ${MAX_ROOM_TITLE_LENGTH} characters`);
+    }
+    const room = this.registry.createRoom(name);
+    this.saveRooms();
+    this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
+    return room.snapshot();
+  }
+
+  async invitePeer(roomId: string, sessionId: string): Promise<Room> {
+    const room = this.mustRoom(roomId);
+    const found = this.registry.findBySessionId(sessionId);
+    if (!found) {
+      throw new HubError(ERR_NOT_FOUND, "that agent is not running");
+    }
+    if (found.room !== room) {
+      await this.transport.flush(found.peer);
+      this.registry.invite(roomId, sessionId);
+      await this.moved(sessionId);
+    }
+    return room.snapshot();
+  }
+
+  async removePeer(roomId: string, handle: string): Promise<Room> {
+    const room = this.mustRoom(roomId);
+    const peer = this.peerFor(room, handle);
+    if (!peer.invited) {
+      throw new HubError(ERR_INVALID, `@${handle} belongs to this directory's room`);
+    }
+    await this.transport.flush(peer);
+    this.registry.dismiss(peer.sessionId);
+    await this.moved(peer.sessionId);
+    return room.snapshot();
+  }
+
+  /** Members go back to their directory rooms; what was still waiting in the room is archived. */
+  async closeRoom(roomId: string): Promise<void> {
+    const room = this.mustCustomRoom(roomId);
+    for (const peer of [...room.peers.values()]) {
+      await this.removePeer(roomId, peer.handle);
+    }
+    for (const state of ["held", "failed", "quarantined"] as const) {
+      for (const message of this.journal.byState(state).filter((m) => m.roomId === roomId)) {
+        this.router.archive(message.id);
+      }
+    }
+    this.registry.closeRoom(roomId);
+    this.saveRooms();
+    this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
   }
 
   setAutoTurns(roomId: string, max: number): Room {
@@ -271,6 +333,25 @@ export class Hub {
   close(): void {
     this.listeners.clear();
     this.journal.close();
+  }
+
+  /** The session hears the rules and the new roster with its next delivery. */
+  private async moved(sessionId: string): Promise<void> {
+    this.saveRooms();
+    this.transport.forget(sessionId);
+    await this.refresh();
+  }
+
+  private saveRooms(): void {
+    this.options.saveCustomRooms?.(this.registry.customRooms());
+  }
+
+  private mustCustomRoom(roomId: string): RoomState {
+    const room = this.mustRoom(roomId);
+    if (!room.custom) {
+      throw new HubError(ERR_INVALID, "only a custom room can be closed");
+    }
+    return room;
   }
 
   private noteMembership(change: RegistryChange): void {

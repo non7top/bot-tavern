@@ -65,6 +65,13 @@ export class PreludeTransport implements Transport {
     await this.transmit(peer, text);
   }
 
+  /** Sends what is waiting for a session now, before it changes rooms. A failed send stays queued. */
+  async flush(peer: PeerInfo): Promise<void> {
+    if (this.deferred.has(peer.sessionId) && !peer.muted) {
+      await this.transmit(peer, "").catch(() => undefined);
+    }
+  }
+
   private async transmit(peer: PeerInfo, text: string): Promise<void> {
     const notes = this.pending.get(peer.sessionId) ?? [];
     this.pending.delete(peer.sessionId);

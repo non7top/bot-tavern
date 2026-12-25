@@ -11,6 +11,7 @@ export class RoomState {
     readonly id: string,
     readonly title: string = id,
     maxAutoTurns = 6,
+    readonly custom = false,
   ) {
     this.maxAutoTurns = maxAutoTurns;
     this.remainingTurns = maxAutoTurns;
@@ -46,6 +47,7 @@ export class RoomState {
     return {
       id: this.id,
       title: this.title,
+      custom: this.custom,
       maxAutoTurns: this.maxAutoTurns,
       remainingTurns: this.remainingTurns,
       paused: this.paused,
