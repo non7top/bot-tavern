@@ -25,6 +25,7 @@ interface MdNode {
   type: string;
   value?: string;
   children?: MdNode[];
+  position?: { start: { offset?: number }; end: { offset?: number } };
   data?: {
     hName?: string;
     hProperties?: Record<string, unknown>;
@@ -34,6 +35,10 @@ interface MdNode {
 const SKIP_MENTION_PARENTS = new Set(["code", "inlineCode", "link", "linkReference", "definition", "image", "html"]);
 
 /** Separates leading `@handle` addressing from an immediately following Markdown block opener. */
+export function mentionsUser(content: string): boolean {
+  return (content.match(MENTION_SPLIT) ?? []).some((token) => token.toLowerCase() === "@user");
+}
+
 export function prepareMessageMarkdown(content: string): string {
   const match = LEADING_MENTION_BEFORE_BLOCK.exec(content);
   if (!match?.[1]) {
@@ -102,6 +107,34 @@ function remarkAlerts() {
   };
 }
 
+const WORD = /[\p{L}\p{N}]/u;
+
+/** Keeps `a*b ... c*d` as typed: a single star against a letter or digit is multiplication or a symbol, not italics. */
+function walkStars(node: MdNode, source: string): void {
+  if (!node.children) {
+    return;
+  }
+  node.children = node.children.flatMap((child) => {
+    walkStars(child, source);
+    const start = child.position?.start.offset;
+    const end = child.position?.end.offset;
+    if (child.type !== "emphasis" || start === undefined || end === undefined || source[start] !== "*") {
+      return [child];
+    }
+    if (!WORD.test(source.charAt(start - 1)) && !WORD.test(source.charAt(end))) {
+      return [child];
+    }
+    const star = { type: "text", value: "*" };
+    return [star, ...(child.children ?? []), { ...star }];
+  });
+}
+
+function remarkLiteralStars() {
+  return (tree: MdNode, file: { value: unknown }) => {
+    walkStars(tree, String(file.value));
+  };
+}
+
 function splitMentions(value: string): MdNode[] | null {
   MENTION_SPLIT.lastIndex = 0;
   let last = 0;
@@ -117,7 +150,7 @@ function splitMentions(value: string): MdNode[] | null {
     }
     out.push({
       type: "mention",
-      data: { hName: "span", hProperties: { className: ["md-mention"] } },
+      data: { hName: "span", hProperties: { className: token.toLowerCase() === "@user" ? ["md-mention", "md-mention-user"] : ["md-mention"] } },
       children: [{ type: "text", value: token }],
     });
     last = start + token.length;
@@ -246,7 +279,7 @@ const components: Components = {
 export function MessageMarkdown({ content }: { content: string }) {
   return (
     <div className="md">
-      <Markdown remarkPlugins={[remarkGfm, remarkAlerts, remarkBreaks, remarkMentions]} components={components}>
+      <Markdown remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkLiteralStars, remarkAlerts, remarkBreaks, remarkMentions]} components={components}>
         {prepareMessageMarkdown(content)}
       </Markdown>
     </div>

@@ -2,7 +2,7 @@ import { type ChatMessage, mixedProjects, parseMention, type PeerInfo } from "@b
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentLook, peerDetails } from "./agents.js";
 import { type DeliveryMark, deliveryMark, deliveryRows, outboxMark } from "./delivery.js";
-import { MessageMarkdown } from "./Markdown.js";
+import { MessageMarkdown, mentionsUser } from "./Markdown.js";
 import { nearBottom } from "./scroll.js";
 import type { QueuedMessage } from "./state.js";
 
@@ -26,6 +26,8 @@ interface FeedProps {
 const USER_TINT = "hsl(212 85% 80%)";
 
 const hue = (text: string) => [...text].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
+/** An agent's tint, kept out of the blues that mark the user's own messages. */
+const agentHue = (text: string) => (240 + (hue(text) % 310)) % 360;
 
 export function AgentIcon({ peer }: { peer: PeerInfo }) {
   const look = agentLook(peer.agent);
@@ -39,7 +41,7 @@ export function AgentIcon({ peer }: { peer: PeerInfo }) {
 function TargetBadge({ target, peers }: { target: string; peers: PeerInfo[] }) {
   const kind = target === "all" ? "all" : target === "user" ? "user" : "agent";
   const peer = peers.find((p) => p.handle === target);
-  const style = kind === "agent" ? { background: `hsl(${hue(peer?.sessionId ?? target)} 45% 38%)` } : undefined;
+  const style = kind === "agent" ? { background: `hsl(${agentHue(peer?.sessionId ?? target)} 45% 38%)` } : undefined;
   return (
     <span className={`target target-${kind}`} style={style} title={kind === "all" ? "For everyone in the room" : kind === "user" ? "For you" : `For @${target}`}>
       &rarr; @{target}
@@ -150,8 +152,8 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
   const mark = deliveryMark(message);
   return (
     <article
-      className={`message${fromUser ? " from-user" : ""}${message.target === "user" ? " to-user" : ""}${message.consensus ? " consensus" : ""}`}
-      style={{ "--tint": fromUser ? USER_TINT : `hsl(${hue(message.sender.sessionId ?? message.sender.handle)} 55% 84%)` } as CSSProperties}
+      className={`message${fromUser ? " from-user" : ""}${!fromUser && (message.target === "user" || mentionsUser(message.content)) ? " to-user" : ""}${message.consensus ? " consensus" : ""}`}
+      style={{ "--tint": fromUser ? USER_TINT : `hsl(${agentHue(message.sender.sessionId ?? message.sender.handle)} 55% 84%)` } as CSSProperties}
     >
       <header>
         {sender && <AgentIcon peer={sender} />}
@@ -160,7 +162,7 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
           className="badge"
           disabled={!onMention || fromUser}
           title={fromUser ? undefined : `Address @${message.sender.handle}`}
-          style={{ background: `hsl(${hue(message.sender.sessionId ?? message.sender.handle)} 45% 38%)` }}
+          style={{ background: `hsl(${agentHue(message.sender.sessionId ?? message.sender.handle)} 45% 38%)` }}
           onClick={() => onMention?.(message.sender.handle)}
         >
           {message.sender.handle}

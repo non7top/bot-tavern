@@ -456,7 +456,8 @@ button.mark {
 
 .message.from-user {
   margin-left: auto;
-  border-left-color: #2f6fd6;
+  border: 2px solid var(--accent);
+  border-right-width: 8px;
 }
 
 .message.outbox {
@@ -465,7 +466,9 @@ button.mark {
 }
 
 .message.to-user {
-  border-left-color: var(--warn);
+  border: 3px solid #ffb000;
+  border-left-width: 10px;
+  box-shadow: 0 0 10px rgb(255 176 0 / 55%);
 }
 
 .message.consensus {
@@ -503,8 +506,9 @@ button.mark {
 }
 
 .target-user {
-  background: #8a5a00;
-  color: #fff;
+  background: #ffb000;
+  color: #1b1f27;
+  font-weight: 700;
 }
 
 .target-agent {
@@ -660,6 +664,11 @@ button.mark {
   border-radius: 3px;
   background: rgb(0 0 0 / 9%);
   font-weight: 600;
+}
+
+.md-mention.md-mention-user {
+  background: #ffb000;
+  color: #1b1f27;
 }
 
 .md-image {

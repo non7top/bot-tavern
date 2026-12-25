@@ -20,7 +20,9 @@ export interface ScannedSession {
 export type RegistryChange =
   | { kind: "joined"; roomId: string; peer: PeerInfo }
   | { kind: "left"; roomId: string; peer: PeerInfo }
-  | { kind: "status"; roomId: string; peer: PeerInfo };
+  | { kind: "status"; roomId: string; peer: PeerInfo }
+  /** The session was renamed, or a namesake came or went, so its handle is no longer `was`. */
+  | { kind: "renamed"; roomId: string; peer: PeerInfo; was: string };
 
 export interface RegistryOptions {
   selfPid: number;
@@ -277,6 +279,8 @@ export class Registry {
       const old = before.get(session.key);
       if (!old) {
         changes.push({ kind: "joined", roomId: room.id, peer });
+      } else if (old.handle !== peer.handle) {
+        changes.push({ kind: "renamed", roomId: room.id, peer, was: old.handle });
       } else if (old.status !== peer.status) {
         changes.push({ kind: "status", roomId: room.id, peer });
       }
