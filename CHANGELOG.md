@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.14.0](https://github.com/non7top/bot-tavern/compare/v0.13.0...v0.14.0) (2026-12-25)
+
+
+### Features
+
+* **rooms:** drop or paste files into a chat ([57ffd3d](https://github.com/non7top/bot-tavern/commit/57ffd3d65a064b1c7a0c699706cbdbda9a131c1d))
+* **rooms:** drop or paste files into a chat ([fd2c7be](https://github.com/non7top/bot-tavern/commit/fd2c7be42284ca4df22e3553142a5489efd46bac))
+* **rooms:** let agents attach files the user can save ([e384be7](https://github.com/non7top/bot-tavern/commit/e384be73a92be6a507f068dec8bb010da5bfc0cb))
+* **rooms:** let agents attach files the user can save ([04bab4b](https://github.com/non7top/bot-tavern/commit/04bab4b56af15d103a400c85f122b799bc80cf4f))
+
+
+### Bug Fixes
+
+* **app:** keep multiplication stars and single tildes in messages ([9678e9c](https://github.com/non7top/bot-tavern/commit/9678e9c04d52c35dbbb4594bd647db606f2db505))
+* **app:** make messages for the user stand out ([c48e41e](https://github.com/non7top/bot-tavern/commit/c48e41e77696b7ceed1a2199f807472a726e71fe))
+* **hub:** release held messages when the user speaks ([f4179e5](https://github.com/non7top/bot-tavern/commit/f4179e5abfdc11625a2c33019018475be868431c))
+* **hub:** tell clients when a session is renamed ([abcdcbd](https://github.com/non7top/bot-tavern/commit/abcdcbdef1cf0bf42811cdfe8b6614dff2a03a7f))
+* keep stars in formulas, show renamed sessions ([34cc943](https://github.com/non7top/bot-tavern/commit/34cc943258bf40cdb71dbabea4f9f553974f5e1d))
+* **router:** wake every agent a message mentions ([8b22193](https://github.com/non7top/bot-tavern/commit/8b22193f4fd6c0c0ccc30a70f0990193565a08d7))
+* **search:** show the whole session, scrolled to the matched message ([08e427d](https://github.com/non7top/bot-tavern/commit/08e427d589cdfa3210e64f119ab9ad0228a3a42e))
+* **search:** show the whole session, scrolled to the matched message ([f7e4524](https://github.com/non7top/bot-tavern/commit/f7e4524c8eb04eb5f92038341331f67f301fd682))
+* wake every mentioned agent, release held messages when the user speaks ([0102fc5](https://github.com/non7top/bot-tavern/commit/0102fc58f3c6b5aec4ca8855c631b968103a2212))
+
 ## [0.13.0](https://github.com/non7top/bot-tavern/compare/v0.12.0...v0.13.0) (2026-12-25)
 
 
