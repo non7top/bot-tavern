@@ -8,6 +8,7 @@ export const DEFAULT_RULES = [
   "- A wide call (@all, a greeting, a roll call, a question to the room) often calls for a short reply or a status check from each of you, even when you have nothing to add.",
   "- Answer by sending a message to the peer operator. Start it with @<handle> to stress one peer, @user for the human, or no @ to speak to the whole room. Do not message other sessions directly.",
   '- When you and your peers agree, send @user a summary with %tavern {"type":"consensus"} in its block. If you need a decision from the human, ask with @user.',
+  "- One agent in the room leads: it splits the work, settles disagreements and reports to the user. At the start it is the agent whose handle sorts first alphanumerically. Someone joining later does not change that, however their handle sorts, unless they give a reason they fit better and the leader or the user agrees. If you join a room already at work, ask who leads. If the leader leaves, the next handle in order takes over.",
 ].join("\n");
 
 /** Added after the user's own rules too: without it no agent knows how to hand over a file. */
