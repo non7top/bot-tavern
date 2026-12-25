@@ -1,6 +1,7 @@
 import {
   ALL_HANDLE,
   type ChatMessage,
+  mentionedHandles,
   type PeerInfo,
   parseMention,
   type Sender,
@@ -89,12 +90,13 @@ export class Router {
       }
       pausedNow = room.paused;
     }
+    const called = this.calledIn(room, message, false);
     const todo = message.deliveries.filter((d) => d.status !== "delivered" && d.status !== "queued");
     await Promise.all(
       todo.map(async (d) => {
         const peer = room.peers.get(d.handle);
         if (peer) {
-          await this.deliver(id, peer, message);
+          await this.deliver(id, peer, message, called);
         }
       }),
     );
@@ -143,12 +145,14 @@ export class Router {
       room.consumeTurn();
       pausedNow = room.paused;
     }
+    const called = this.calledIn(room, message, !agentToAgent);
+    pausedNow ||= !agentToAgent && !fromUser && called.size > 0 && room.paused;
     const routed = this.mustGet(id);
     // Shown at once; the deliveries below can take a while, and the update after them carries the outcome.
     if (announceAs === "created") {
       this.announce(id, "created");
     }
-    await Promise.all(recipients.map((peer) => this.deliver(id, peer, routed)));
+    await Promise.all(recipients.map((peer) => this.deliver(id, peer, routed, called)));
     this.settle(id, note);
     const result = this.announce(id, "updated");
     if (pausedNow) {
@@ -157,8 +161,22 @@ export class Router {
     return result;
   }
 
-  private async deliver(id: string, peer: PeerInfo, message: ChatMessage): Promise<void> {
-    const addressed = message.target === ALL_HANDLE || message.target === peer.handle;
+  /**
+   * The agents a message calls on by name, wherever the mention stands. An agent writing to the user spends a turn
+   * to call one, so that cannot get round the loop guard: with no turn left they stay bystanders.
+   */
+  private calledIn(room: RoomState, message: ChatMessage, costsTurn: boolean): ReadonlySet<string> {
+    const names = mentionedHandles(message.content);
+    const peers = [...room.peers.keys()].filter((handle) => handle !== message.sender.handle);
+    const called = names.has(ALL_HANDLE) ? peers : peers.filter((handle) => names.has(handle));
+    if (costsTurn && !isUser(message.sender) && called.length > 0 && !room.consumeTurn()) {
+      return new Set();
+    }
+    return new Set(called);
+  }
+
+  private async deliver(id: string, peer: PeerInfo, message: ChatMessage, called: ReadonlySet<string>): Promise<void> {
+    const addressed = message.target === ALL_HANDLE || message.target === peer.handle || called.has(peer.handle);
     const text = formatDelivery(message.sender.handle, message.target, message.content, addressed);
     if (peer.muted) {
       this.journal.setDelivery(id, peer.handle, "pending");
