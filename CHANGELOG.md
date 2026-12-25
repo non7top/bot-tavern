@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.13.0](https://github.com/non7top/bot-tavern/compare/v0.12.0...v0.13.0) (2026-12-25)
+
+
+### Features
+
+* **plugins:** list recent sessions in session search ([fd4cf4e](https://github.com/non7top/bot-tavern/commit/fd4cf4eab07056f327f9f1126ce16818963df8cc))
+* **plugins:** list recent sessions in session search ([3fb087c](https://github.com/non7top/bot-tavern/commit/3fb087c908906a282a53dea894a81dba32fdf9f6))
+* **rooms:** label agents with their project in mixed rooms ([3533d78](https://github.com/non7top/bot-tavern/commit/3533d78163243fc4b0ea276e9ae08de0c2a07875))
+* **rooms:** label agents with their project in mixed rooms ([20ed06f](https://github.com/non7top/bot-tavern/commit/20ed06fac0d4686000f35401a1a0a71cb70456e7))
+
+
+### Bug Fixes
+
+* **app:** raise contrast of controls, borders and secondary text ([fd35671](https://github.com/non7top/bot-tavern/commit/fd356713dd0d5f1c9826db6913c1d2df5d4a7a64))
+* **app:** raise contrast of the dark interface ([ec1754c](https://github.com/non7top/bot-tavern/commit/ec1754c423b0367b96ddda9042fc59fd9cff2b4a))
+
 ## [0.12.0](https://github.com/non7top/bot-tavern/compare/v0.11.0...v0.12.0) (2026-12-25)
 
 
