@@ -1,10 +1,12 @@
 :root {
   color-scheme: dark;
   --bg: #16181d;
-  --panel: #1d2027;
-  --line: #2b2f38;
-  --text: #dfe3ea;
-  --muted: #8b93a1;
+  --panel: #232833;
+  --control: #333a48;
+  --control-line: #7b859c;
+  --line: #485062;
+  --text: #eef1f6;
+  --muted: #b0b8c7;
   --accent: #6aa5ff;
   --warn: #e0a84b;
   --bad: #e06c75;
@@ -29,10 +31,14 @@ input,
 textarea {
   font: inherit;
   color: inherit;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--control);
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   padding: 4px 8px;
+}
+
+button:where(:hover:not(:disabled)) {
+  border-color: var(--accent);
 }
 
 button {
@@ -78,13 +84,17 @@ button:disabled {
   text-align: left;
 }
 
+.room:hover {
+  background: var(--control);
+}
+
 .room small,
 .connection small {
   color: var(--muted);
 }
 
 .room.active {
-  background: var(--bg);
+  background: var(--control);
   box-shadow: inset 3px 0 var(--accent);
 }
 
@@ -705,6 +715,11 @@ button.mark {
   gap: 8px;
   align-items: center;
   margin-top: 8px;
+}
+
+.resolve button,
+.resolve select {
+  color: var(--text);
 }
 
 .message .state {
