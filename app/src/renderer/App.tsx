@@ -1,5 +1,7 @@
 import { MAX_ROOM_TITLE_LENGTH, type PeerInfo, type Room } from "@bot-tavern/protocol";
 import { type DragEvent, useEffect, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
+import { loadEnabled, PLUGINS, saveEnabled } from "../plugins/index.js";
+import { PluginsDialog } from "../plugins/PluginsDialog.js";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
 import { aboutLines, windowTitle } from "./about.js";
@@ -170,6 +172,10 @@ export function App() {
   const [settings, setSettings] = useState<{ settings: Settings; problem: string | null } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  const [showPlugins, setShowPlugins] = useState(false);
+  const [enabled, setEnabled] = useState(() => loadEnabled(window.localStorage));
+  const [openPluginId, setOpenPluginId] = useState<string | null>(null);
+  const plugin = PLUGINS.find((p) => p.id === openPluginId && enabled.includes(p.id)) ?? null;
   const [info, setInfo] = useState<AppInfo | null>(null);
   const composer = useRef<ComposerHandle>(null);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -216,6 +222,7 @@ export function App() {
       next.add(r.id);
     }
     setUnfolded(next);
+    setOpenPluginId(null);
     store.select(r.id);
   };
   const roomButton = (r: Room) => {
@@ -276,7 +283,10 @@ export function App() {
             <button
               type="button"
               className={`room unassigned${selected === UNASSIGNED ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
-              onClick={() => store.select(UNASSIGNED)}
+              onClick={() => {
+                setOpenPluginId(null);
+                store.select(UNASSIGNED);
+              }}
             >
               <span className="room-row">
                 <span className="room-title">Unassigned</span>
@@ -289,6 +299,12 @@ export function App() {
               <small>{unassigned.length} to review</small>
             </button>
           )}
+          {enabled.length > 0 && <div className="nav-group">Plugins</div>}
+          {PLUGINS.filter((p) => enabled.includes(p.id)).map((p) => (
+            <button type="button" key={p.id} className={`room${p.id === plugin?.id ? " active" : ""}`} onClick={() => setOpenPluginId(p.id)}>
+              {p.title}
+            </button>
+          ))}
         </nav>
         <div className={`connection ${state.connection.state}`}>
           <span>{state.connection.state}</span>
@@ -298,6 +314,9 @@ export function App() {
           </button>
           <button type="button" disabled={!connected} onClick={() => setShowRules(true)}>
             Room settings
+          </button>
+          <button type="button" onClick={() => setShowPlugins(true)}>
+            Plugins
           </button>
         </div>
         <div className="about">
@@ -314,29 +333,45 @@ export function App() {
             </button>
           </div>
         )}
-        {room && <RoomHeader key={room.id} room={room} invitable={invitable} onMention={mention} />}
-        {selected === UNASSIGNED && <header className="room-header"><h1>Unassigned messages</h1></header>}
-        {selected === null && <div className="placeholder">{connected ? "Start an agent in a project directory to open a room." : "Not connected to a hub."}</div>}
-        {selected !== null && (
+        {plugin ? (
+          <plugin.Panel />
+        ) : (
           <>
-            <Feed
-              key={selected}
-              messages={messages}
-              outbox={state.outbox.filter((e) => e.roomId === selected)}
-              connected={connected}
-              onRetry={(id) => void store.retry(id)}
-              onDiscard={store.discard}
-              peers={room?.peers ?? []}
-              roomId={room?.id ?? null}
-              onMention={room ? mention : undefined}
-              onLoadOlder={room ? () => store.loadOlder(room.id) : undefined}
-              pageSize={PAGE}
-              onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)}
-            />
-            {room && <Composer ref={composer} handles={room.peers.map((p) => p.handle)} onSend={(text) => store.send(room.id, text)} />}
+          {room && <RoomHeader key={room.id} room={room} invitable={invitable} onMention={mention} />}
+          {selected === UNASSIGNED && <header className="room-header"><h1>Unassigned messages</h1></header>}
+          {selected === null && <div className="placeholder">{connected ? "Start an agent in a project directory to open a room." : "Not connected to a hub."}</div>}
+          {selected !== null && (
+            <>
+              <Feed
+                key={selected}
+                messages={messages}
+                outbox={state.outbox.filter((e) => e.roomId === selected)}
+                connected={connected}
+                onRetry={(id) => void store.retry(id)}
+                onDiscard={store.discard}
+                peers={room?.peers ?? []}
+                roomId={room?.id ?? null}
+                onMention={room ? mention : undefined}
+                onLoadOlder={room ? () => store.loadOlder(room.id) : undefined}
+                pageSize={PAGE}
+                onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)}
+              />
+              {room && <Composer ref={composer} handles={room.peers.map((p) => p.handle)} onSend={(text) => store.send(room.id, text)} />}
+            </>
+          )}
           </>
         )}
       </main>
+      {showPlugins && (
+        <PluginsDialog
+          enabled={enabled}
+          onChange={(next) => {
+            saveEnabled(window.localStorage, next);
+            setEnabled(next);
+          }}
+          onClose={() => setShowPlugins(false)}
+        />
+      )}
       {showRules && <RulesDialog onClose={() => setShowRules(false)} />}
       {showSettings && settings && (
         <SettingsDialog

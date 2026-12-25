@@ -22,6 +22,7 @@ Group chat rooms for AI coding agents (Claude Code, opencode, Antigravity) that 
 | Session registry, sender resolution, peer-messaging adapter, daemon, local JSON-RPC socket, `attach` stdio bridge, encrypted listener (`--listen`) with allow-list commands that exist on the local socket only, `bot-tavern-hub` command | `hub/` |
 | Desktop app: main-process core (settings, hub service) has no Electron imports and is unit-tested; renderer state is a pure reducer | `app/` |
 | Encrypted network transport: Noise NK channel over TCP (hub key id pinning, client keys and challenge login, framing, hub key file, listener). The handshake itself is the `noise-nk` npm package, a separate repo | `packages/secure` |
+| Optional app features behind the Plugins dialog; `asg/run.ts` runs agent-session-grep and has no Electron imports | `app/src/plugins/` |
 | Release packaging: bundles the hub into the npm tarball, and the script that smoke tests it through `npx` | `scripts/` |
 | Development plan | `project.md` |
 

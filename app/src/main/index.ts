@@ -1,6 +1,8 @@
 import path from "node:path";
 import { HubClient, pinHub } from "@bot-tavern/client";
 import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
+import { runAsg } from "../plugins/asg/run.js";
+import type { AsgRequest } from "../plugins/asg/shared.js";
 import { type AppInfo, type ConnectionStatus, IPC, type PrefsReport } from "../shared/ipc.js";
 import { DEFAULT_PREFS, parsePrefs } from "../shared/prefs.js";
 import { type AppKey, defaultSettings, type NetworkLookup, parseSettings, parseTrustInput } from "../shared/settings.js";
@@ -149,6 +151,7 @@ app.whenReady().then(() => {
     }
   });
   ipcMain.handle(IPC.getPrefs, prefsReport);
+  ipcMain.handle(IPC.asg, (_event, request: AsgRequest) => runAsg(loaded.settings.endpoint, request));
   ipcMain.handle(IPC.setPrefs, async (_event, raw: unknown) => {
     const next = parsePrefs(raw);
     if (status.state === "connected") {
