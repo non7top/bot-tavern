@@ -19,6 +19,12 @@ describe("asgCommand", () => {
   });
 });
 
+describe("sessions", () => {
+  it("asks for a page of sessions", () => {
+    expect(asgCommand({ kind: "local" }, { op: "sessions", cursor: "c1" }).args).toEqual(["--robot", "sessions", "--max-items", "50", "--cursor", "c1"]);
+  });
+});
+
 describe("runAsg", () => {
   const never = () => Promise.reject(new Error("must not run"));
 

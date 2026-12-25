@@ -46,6 +46,10 @@ export function asgArgs(request: AsgRequest): string[] {
         throw new AsgError("invalid_request", "not a session id");
       }
       return ["--robot", "context", request.sessionId, "--max-messages", "500", "--max-bytes", "2000000"];
+    case "sessions": {
+      const cursor = typeof request.cursor === "string" ? ["--cursor", request.cursor] : [];
+      return ["--robot", "sessions", "--max-items", "50", ...cursor];
+    }
     case "sync":
       return ["--robot", "sync", "--discover"];
     default:
