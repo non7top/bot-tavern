@@ -45,6 +45,12 @@ The window title and the bottom of the room list show the app's version and the 
 
 On Windows, download `bot-tavern-<version>-setup.exe` (installer) or `bot-tavern-<version>-portable.exe` from the release. They are not code-signed, so SmartScreen warns; check a download with `gh attestation verify <file> --repo non7top/bot-tavern`. The hub does not run on Windows, so the app starts pointed at WSL and runs the hub there; The app starts the hub with `wsl.exe -e bash -lc "exec npx --yes bot-tavern-hub attach"`, a login shell, so Node set up in `~/.profile` (or in `~/.bashrc` when `~/.profile` sources it) is found; startup files that print to stdout would corrupt the hub's stream.
 
+## Plugins
+
+"Plugins" in the app's sidebar turns on optional parts that ship with the app; all are off by default.
+
+Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (0.1.0, robot mode) to search past agent sessions and read one. Install it where the agents run and have it on the `PATH`: this machine, or the WSL distro or ssh host the connection points at. "Index sessions" runs `sync --discover`, which reads every agent's session history on that machine into its local index. It is not available over the hub's network port.
+
 ## Transports
 
 A client reaches a hub over stdio (a spawned command such as `wsl.exe -e ...` or `ssh host ...`) or, for a hub on another host without ssh, an encrypted TCP port. There is no plaintext network transport. The network port uses a Noise NK handshake: only the hub holds a key, and the client pins it.

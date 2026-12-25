@@ -1,0 +1,111 @@
+import { useRef, useState } from "react";
+import type { AsgReply, AsgRequest, SearchHit, SessionContext } from "./shared.js";
+
+export function AsgPanel() {
+  const [query, setQuery] = useState("");
+  const [searched, setSearched] = useState("");
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [session, setSession] = useState<{ id: string; context: SessionContext } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
+  const latest = useRef(0);
+
+  const ask = (request: AsgRequest, done: (reply: Extract<AsgReply, { ok: true }>) => void) => {
+    const token = ++latest.current;
+    setBusy(true);
+    setNote(null);
+    window.tavern
+      .asg(request)
+      .then((reply) => {
+        if (token !== latest.current) {
+          return;
+        }
+        if (reply.ok) {
+          if (reply.warnings.length > 0) {
+            setNote({ bad: false, text: reply.warnings.join("\n") });
+          }
+          done(reply);
+        } else {
+          setNote({ bad: true, text: reply.message });
+        }
+      })
+      .catch((error: Error) => token === latest.current && setNote({ bad: true, text: error.message }))
+      .finally(() => token === latest.current && setBusy(false));
+  };
+
+  const search = (text: string, from: string | null) =>
+    ask({ op: "search", query: text, ...(from ? { cursor: from } : {}) }, (reply) => {
+      const found = (reply.data as { hits: SearchHit[] }).hits;
+      setSearched(text);
+      setSession(null);
+      setHits((earlier) => (from ? [...(earlier ?? []), ...found] : found));
+      setCursor(reply.nextCursor);
+    });
+
+  const open = (id: string) => ask({ op: "context", sessionId: id }, (reply) => setSession({ id, context: reply.data as SessionContext }));
+
+  return (
+    <section className="asg">
+      <header className="room-header">
+        <h1>Session search</h1>
+        <form
+          className="asg-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            search(query, null);
+          }}
+        >
+          <input aria-label="Search past sessions" placeholder="Search past sessions" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <button type="submit" disabled={busy || query.trim() === ""}>
+            Search
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            title="Reads every agent's session history on that machine into the search index"
+            onClick={() => ask({ op: "sync" }, () => setNote({ bad: false, text: "The index is up to date." }))}
+          >
+            Index sessions
+          </button>
+        </form>
+      </header>
+      <div className="asg-body">
+        {busy && <p className="hint">Working...</p>}
+        {note && <p className={note.bad ? "problem asg-text" : "hint asg-text"}>{note.text}</p>}
+        {session ? (
+          <>
+            <button type="button" onClick={() => setSession(null)}>
+              Back to results
+            </button>
+            {session.context.truncation?.truncated && <p className="hint">Only part of this session is shown.</p>}
+            {session.context.messages.map((message) => (
+              <article key={message.id} className="asg-item">
+                <small>
+                  {message.payload.role ?? "unknown"}
+                  {message.payload.timestamp ? ` - ${new Date(message.payload.timestamp).toLocaleString()}` : ""}
+                </small>
+                <div className="asg-text">{message.payload.text}</div>
+              </article>
+            ))}
+          </>
+        ) : (
+          <>
+            {hits?.length === 0 && <p className="hint">Nothing found for "{searched}".</p>}
+            {hits?.map((hit) => (
+              <button type="button" key={hit.id} className="asg-item" disabled={!hit.session_id} onClick={() => hit.session_id && open(hit.session_id)}>
+                <span className="asg-text">{hit.text}</span>
+                {(hit.occurrences ?? 1) > 1 && <small>{hit.occurrences} matches in this session</small>}
+              </button>
+            ))}
+            {cursor && (
+              <button type="button" disabled={busy} onClick={() => search(searched, cursor)}>
+                More results
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
