@@ -5,6 +5,7 @@ import { initialState, reduce, totalUnread, UNASSIGNED } from "./state.js";
 const room = (id: string, over: Partial<Room> = {}): Room => ({
   id,
   title: id,
+  custom: false,
   maxAutoTurns: 6,
   remainingTurns: 6,
   paused: false,
@@ -51,7 +52,7 @@ describe("rooms", () => {
   });
 
   it("marks a room paused and updates a peer's status", () => {
-    const peer = { handle: "alpha", name: "alpha", sessionId: "s", pid: 1, cwd: "/a", agent: "claude", status: "idle", muted: false, rolePrompt: "" } as const;
+    const peer = { handle: "alpha", name: "alpha", sessionId: "s", pid: 1, cwd: "/a", agent: "claude", status: "idle", muted: false, rolePrompt: "", invited: false } as const;
     let state = reduce(initialState, snapshot(room("/a", { peers: [peer] })));
     state = reduce(state, { type: "event", name: "peer_status_changed", params: { roomId: "/a", handle: "alpha", status: "thinking" } });
     expect(state.rooms[0]?.peers[0]?.status).toBe("thinking");

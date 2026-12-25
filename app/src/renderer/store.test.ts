@@ -7,6 +7,7 @@ import { createStore, OUTBOX_KEY } from "./store.js";
 const room = (id: string): Room => ({
   id,
   title: id,
+  custom: false,
   maxAutoTurns: 6,
   remainingTurns: 6,
   paused: false,

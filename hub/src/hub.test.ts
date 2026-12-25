@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hub, type HubEvent } from "./hub.js";
 import { DEFAULT_RULES } from "./prelude.js";
 import type { ScannedSession } from "./registry.js";
+import type { CustomRoom } from "./rooms.js";
 
 class FakeTransport implements Transport {
   sent: { to: string; text: string }[] = [];
@@ -379,5 +380,96 @@ describe("room rules", () => {
     expect(() => rulesHub.setRules("  \n ")).toThrow("must not be empty");
     expect(() => rulesHub.setRules("x".repeat(MAX_RULES_LENGTH + 1))).toThrow("limited to");
     expect(rulesHub.getRules().rules).toBe("Be brief.");
+  });
+});
+
+describe("custom rooms", () => {
+  const elsewhere = (name: string, pid: number): ScannedSession => ({ ...session(name, pid), cwd: "/work/other" });
+  const handles = (roomId: string) => hub.listRooms().find((r) => r.id === roomId)?.peers.map((p) => p.handle);
+
+  beforeEach(async () => {
+    sessions.push(elsewhere("gamma", 12));
+    await hub.refresh();
+  });
+
+  it("gathers invited agents from different directories and routes between them only", async () => {
+    const room = hub.createRoom(" design ");
+    expect(room).toMatchObject({ title: "design", custom: true, peers: [] });
+    await hub.invitePeer(room.id, "id-10");
+    await hub.invitePeer(room.id, "id-12");
+    expect(handles(room.id)).toEqual(["alpha", "gamma"]);
+    expect(handles(ROOM)).toEqual(["beta"]);
+
+    const message = await hub.onInbound(frame(12, "@all hi"));
+    expect(message.roomId).toBe(room.id);
+    expect(transport.sent.map((s) => s.to)).toEqual(["alpha"]);
+    expect(transport.to("alpha")[0]).toContain("@gamma, claude");
+  });
+
+  it("sends a removed member back to its directory and introduces it again", async () => {
+    await hub.sendUserMessage(ROOM, "before");
+    const room = hub.createRoom("design");
+    await hub.invitePeer(room.id, "id-10");
+    await hub.removePeer(room.id, "alpha");
+    expect(handles(room.id)).toEqual([]);
+    expect(handles(ROOM)).toEqual(["alpha", "beta"]);
+    await hub.sendUserMessage(ROOM, "after");
+    expect(transport.to("alpha")[1]).toContain("Room members:");
+  });
+
+  it("returns members and archives what was waiting when a room is closed", async () => {
+    const room = hub.createRoom("design");
+    await hub.invitePeer(room.id, "id-10");
+    await hub.invitePeer(room.id, "id-12");
+    await hub.mutePeer(room.id, "gamma", true);
+    const held = await hub.sendUserMessage(room.id, "hello");
+    expect(held.state).toBe("held");
+
+    await hub.closeRoom(room.id);
+    expect(hub.listRooms().map((r) => r.id)).not.toContain(room.id);
+    expect(handles(ROOM)).toEqual(["alpha", "beta"]);
+    expect(hub.journal.get(held.id)?.state).toBe("archived");
+  });
+
+  it("refuses unknown agents, empty names and removing a directory's own agent", async () => {
+    const room = hub.createRoom("design");
+    await expect(hub.removePeer(ROOM, "alpha")).rejects.toThrow("belongs");
+    await expect(hub.invitePeer(room.id, "id-404")).rejects.toThrow("not running");
+    expect(() => hub.createRoom("  ")).toThrow("room name");
+  });
+
+  it("takes a guest into a directory room and lets it go home again", async () => {
+    await hub.invitePeer(ROOM, "id-12");
+    expect(handles(ROOM)).toEqual(["alpha", "beta", "gamma"]);
+    expect(hub.listRooms().find((r) => r.id === ROOM)?.peers.map((p) => p.invited)).toEqual([false, false, true]);
+    await hub.invitePeer("/work/other", "id-12");
+    expect(handles(ROOM)).toEqual(["alpha", "beta"]);
+    expect(handles("/work/other")).toEqual(["gamma"]);
+    expect(hub.listRooms().find((r) => r.id === "/work/other")?.peers[0]?.invited).toBe(false);
+  });
+
+  it("keeps rooms and invitations across a restart", async () => {
+    let saved: CustomRoom[] = [];
+    const make = () =>
+      new Hub({
+        journalPath: ":memory:",
+        selfPid: SELF,
+        scan: () => sessions,
+        transport,
+        customRooms: saved,
+        saveCustomRooms: (rooms) => {
+          saved = rooms;
+        },
+      });
+    const first = make();
+    await first.refresh();
+    const room = first.createRoom("design");
+    await first.invitePeer(room.id, "id-12");
+    first.close();
+
+    const second = make();
+    await second.refresh();
+    expect(second.listRooms().find((r) => r.id === room.id)?.peers.map((p) => p.handle)).toEqual(["gamma"]);
+    second.close();
   });
 });

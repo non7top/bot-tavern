@@ -1,5 +1,5 @@
-import type { Room } from "@bot-tavern/protocol";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { MAX_ROOM_TITLE_LENGTH, type PeerInfo, type Room } from "@bot-tavern/protocol";
+import { type DragEvent, useEffect, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
 import { aboutLines, windowTitle } from "./about.js";
@@ -12,17 +12,95 @@ import { createStore, PAGE } from "./store.js";
 
 const store = createStore(window.tavern, window.localStorage);
 
-function RoomHeader({ room, onMention }: { room: Room; onMention(handle: string): void }) {
+interface Invitable {
+  peer: PeerInfo;
+  from: string;
+}
+
+const PEER_DRAG = "application/x-tavern-peer";
+
+const dragPeer = (peer: PeerInfo) => (event: DragEvent) => {
+  event.dataTransfer.setData(PEER_DRAG, peer.sessionId);
+  event.dataTransfer.effectAllowed = "move";
+};
+
+function DropRoom({ roomId, children }: { roomId: string; children: ReactNode }) {
+  const [over, setOver] = useState(false);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; the invite list does the same by keyboard
+    <div
+      className={over ? "drop-room over" : "drop-room"}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes(PEER_DRAG)) {
+          event.preventDefault();
+          setOver(true);
+        }
+      }}
+      onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        const sessionId = event.dataTransfer.getData(PEER_DRAG);
+        if (sessionId) {
+          // The store shows the reason when the hub refuses.
+          store.invite(roomId, sessionId).catch(() => undefined);
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function NewRoom() {
+  const [title, setTitle] = useState<string | null>(null);
+  if (title === null) {
+    return (
+      <button type="button" className="new-room" onClick={() => setTitle("")}>
+        New room
+      </button>
+    );
+  }
+  return (
+    <form
+      className="new-room"
+      onSubmit={(event) => {
+        event.preventDefault();
+        // The store shows the reason; the typed name stays for another try.
+        store.createRoom(title).then(
+          () => setTitle(null),
+          () => undefined,
+        );
+      }}
+    >
+      <input
+        aria-label="Room name"
+        // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked for it
+        autoFocus
+        maxLength={MAX_ROOM_TITLE_LENGTH}
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => event.key === "Escape" && setTitle(null)}
+      />
+      <button type="submit" disabled={title.trim() === ""}>
+        Create
+      </button>
+    </form>
+  );
+}
+
+function RoomHeader({ room, invitable, onMention }: { room: Room; invitable: Invitable[]; onMention(handle: string): void }) {
   const [max, setMax] = useState(String(room.maxAutoTurns));
   return (
     <header className="room-header">
       <div>
         <h1>{room.title}</h1>
-        <div className="path">{room.id}</div>
+        <div className="path">{room.custom ? "Custom room" : room.id}</div>
       </div>
       <div className="peers">
         {room.peers.map((peer) => (
-          <span key={peer.handle} className={`peer ${peer.status}${peer.muted ? " muted" : ""}`}>
+          // biome-ignore lint/a11y/noStaticElementInteractions: drag source only; the invite list does the same by keyboard
+          <span key={peer.handle} draggable onDragStart={dragPeer(peer)} className={`peer ${peer.status}${peer.muted ? " muted" : ""}`}>
             <i className="dot" />
             <AgentIcon peer={peer} />
             <button type="button" className="name" title={`Address @${peer.handle}`} onClick={() => onMention(peer.handle)}>
@@ -31,9 +109,26 @@ function RoomHeader({ room, onMention }: { room: Room; onMention(handle: string)
             <button type="button" title={peer.muted ? "Unmute" : "Mute"} onClick={() => store.mute(room.id, peer.handle, !peer.muted)}>
               {peer.muted ? "unmute" : "mute"}
             </button>
+            {peer.invited && (
+              <button type="button" title="Send back to its directory's room" onClick={() => store.removePeer(room.id, peer.handle)}>
+                remove
+              </button>
+            )}
           </span>
         ))}
-        {room.peers.length === 0 && <span className="empty">No agents are running in this directory.</span>}
+        {room.peers.length === 0 && (
+          <span className="empty">{room.custom ? "No agents here yet." : "No agents are running in this directory."}</span>
+        )}
+        {invitable.length > 0 && (
+          <select aria-label="Invite an agent" value="" onChange={(event) => store.invite(room.id, event.target.value)}>
+            <option value="">Invite an agent...</option>
+            {invitable.map(({ peer, from }) => (
+              <option key={peer.sessionId} value={peer.sessionId}>
+                @{peer.handle} ({peer.agent}) from {from}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="controls">
         <label>
@@ -57,6 +152,14 @@ function RoomHeader({ room, onMention }: { room: Room; onMention(handle: string)
         <button type="button" onClick={() => store.setAutoTurns(room.id, Number(max))}>
           Set
         </button>
+        {room.custom && (
+          <button
+            type="button"
+            onClick={() => window.confirm(`Close "${room.title}"? Its agents go back to their directory rooms.`) && store.closeRoom(room.id)}
+          >
+            Close room
+          </button>
+        )}
       </div>
     </header>
   );
@@ -69,6 +172,7 @@ export function App() {
   const [showRules, setShowRules] = useState(false);
   const [info, setInfo] = useState<AppInfo | null>(null);
   const composer = useRef<ComposerHandle>(null);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const mention = (handle: string) => composer.current?.mention(handle);
 
   useEffect(() => {
@@ -99,16 +203,29 @@ export function App() {
     }
   }, [selected]);
 
-  const withAgents = state.rooms.filter((r) => r.peers.length > 0);
-  const withoutAgents = state.rooms.filter((r) => r.peers.length === 0);
+  const custom = state.rooms.filter((r) => r.custom);
+  const withAgents = state.rooms.filter((r) => !r.custom && r.peers.length > 0);
+  const withoutAgents = state.rooms.filter((r) => !r.custom && r.peers.length === 0);
+  const invitable = state.rooms.filter((r) => r.id !== selected).flatMap((r) => r.peers.map((peer) => ({ peer, from: r.title })));
+  /** A click opens the member list; a second click on the open, selected room folds it. */
+  const openRoom = (r: Room) => {
+    const next = new Set(unfolded);
+    if (r.id === selected && next.has(r.id)) {
+      next.delete(r.id);
+    } else {
+      next.add(r.id);
+    }
+    setUnfolded(next);
+    store.select(r.id);
+  };
   const roomButton = (r: Room) => {
     const unread = state.unread[r.id] ?? 0;
     return (
       <button
         type="button"
-        key={r.id}
         className={`room${r.id === selected ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}${unread > 0 ? " unread" : ""}`}
-        onClick={() => store.select(r.id)}
+        aria-expanded={r.peers.length === 0 ? undefined : unfolded.has(r.id)}
+        onClick={() => openRoom(r)}
       >
         <span className="room-row">
           <span className="room-title">{r.title}</span>
@@ -125,6 +242,21 @@ export function App() {
       </button>
     );
   };
+  const roomEntry = (r: Room) => (
+    <DropRoom key={r.id} roomId={r.id}>
+      {roomButton(r)}
+      {unfolded.has(r.id) && r.peers.length > 0 && (
+        <ul className="members">
+          {r.peers.map((peer) => (
+            <li key={peer.handle} draggable onDragStart={dragPeer(peer)} className={`peer ${peer.status}${peer.muted ? " muted" : ""}`}>
+              <i className="dot" />
+              <AgentIcon peer={peer} />@{peer.handle}
+            </li>
+          ))}
+        </ul>
+      )}
+    </DropRoom>
+  );
   const unassigned = state.messages[UNASSIGNED] ?? [];
   const unassignedUnread = state.unread[UNASSIGNED] ?? 0;
   const messages = selected === null ? [] : (state.messages[selected] ?? []);
@@ -133,9 +265,13 @@ export function App() {
     <div className="app">
       <aside className="sidebar">
         <nav>
-          {withAgents.map(roomButton)}
+          {connected && <NewRoom />}
+          {custom.length > 0 && <div className="nav-group">Custom rooms</div>}
+          {custom.map(roomEntry)}
+          {custom.length > 0 && withAgents.length > 0 && <div className="nav-group">Directories</div>}
+          {withAgents.map(roomEntry)}
           {withoutAgents.length > 0 && <div className="nav-group">No agents running</div>}
-          {withoutAgents.map(roomButton)}
+          {withoutAgents.map(roomEntry)}
           {unassigned.length > 0 && (
             <button
               type="button"
@@ -178,7 +314,7 @@ export function App() {
             </button>
           </div>
         )}
-        {room && <RoomHeader key={room.id} room={room} onMention={mention} />}
+        {room && <RoomHeader key={room.id} room={room} invitable={invitable} onMention={mention} />}
         {selected === UNASSIGNED && <header className="room-header"><h1>Unassigned messages</h1></header>}
         {selected === null && <div className="placeholder">{connected ? "Start an agent in a project directory to open a room." : "Not connected to a hub."}</div>}
         {selected !== null && (

@@ -3,6 +3,7 @@ import { ClaudeClient } from "claude-chatter";
 import { ChatterTransport, scanSessions } from "./chatter.js";
 import { Hub } from "./hub.js";
 import { DEFAULT_AGENT_ROLES, loadAgentRoles, saveAgentRoles } from "./roles.js";
+import { loadCustomRooms, saveCustomRooms } from "./rooms.js";
 
 export interface DaemonOptions {
   journalPath: string;
@@ -10,6 +11,8 @@ export interface DaemonOptions {
   stateDir: string;
   /** Where the per-agent default roles are kept; without it the built-in defaults apply and changes are not saved. */
   rolesPath?: string;
+  /** Where custom rooms are kept; without it they last only as long as the hub. */
+  customRoomsPath?: string;
   /** Reported to clients as the hub's version. */
   version?: string;
   pollMs?: number;
@@ -25,6 +28,7 @@ export interface Daemon {
 export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
   const onError = options.onError ?? (() => undefined);
   const rolesPath = options.rolesPath;
+  const roomsPath = options.customRoomsPath;
   let hub!: Hub;
   const client = new ClaudeClient({
     session_name: HUB_PEER_NAME,
@@ -45,7 +49,10 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     scan: () => scanSessions(client.sessions_dir),
     transport: new ChatterTransport(client),
     agentRoles: rolesPath ? loadAgentRoles(rolesPath) : { ...DEFAULT_AGENT_ROLES },
-    saveAgentRoles: rolesPath ? (roles) => saveAgentRoles(rolesPath, roles) : undefined,  });
+    saveAgentRoles: rolesPath ? (roles) => saveAgentRoles(rolesPath, roles) : undefined,
+    customRooms: roomsPath ? loadCustomRooms(roomsPath) : [],
+    saveCustomRooms: roomsPath ? (rooms) => saveCustomRooms(roomsPath, rooms) : undefined,
+  });
 
   client.register_session_descriptor(HUB_PEER_NAME, "bg");
   const listener = client.start_bridge_listener();

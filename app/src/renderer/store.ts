@@ -209,6 +209,14 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
       return flushOutbox();
     },
     discard: (id: string) => setOutbox(state.outbox.filter((e) => e.id !== id)),
+    async createRoom(title: string) {
+      const { room } = await call<{ room: Room }>("create_room", { title });
+      dispatch({ type: "room", room });
+      dispatch({ type: "select", roomId: room.id });
+    },
+    invite: (roomId: string, sessionId: string) => roomCall("invite_peer", { roomId, sessionId }),
+    removePeer: (roomId: string, handle: string) => roomCall("remove_peer", { roomId, handle }),
+    closeRoom: (roomId: string) => call("close_room", { roomId }),
     resume: (roomId: string, turns?: number) => roomCall("resume_room", { roomId, turns }),
     setAutoTurns: (roomId: string, max: number) => roomCall("set_auto_turns", { roomId, max }),
     mute: (roomId: string, handle: string, muted: boolean) => roomCall("mute_peer", { roomId, handle, muted }),
