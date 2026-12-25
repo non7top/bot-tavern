@@ -230,7 +230,7 @@ export function App() {
     return (
       <button
         type="button"
-        className={`room${r.id === selected ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}${unread > 0 ? " unread" : ""}`}
+        className={`room${r.id === selected && !plugin ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}${unread > 0 ? " unread" : ""}`}
         aria-expanded={r.peers.length === 0 ? undefined : unfolded.has(r.id)}
         onClick={() => openRoom(r)}
       >
@@ -282,7 +282,7 @@ export function App() {
           {unassigned.length > 0 && (
             <button
               type="button"
-              className={`room unassigned${selected === UNASSIGNED ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
+              className={`room unassigned${selected === UNASSIGNED && !plugin ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
               onClick={() => {
                 setOpenPluginId(null);
                 store.select(UNASSIGNED);
