@@ -13,6 +13,8 @@ export interface DaemonOptions {
   rolesPath?: string;
   /** Where custom rooms are kept; without it they last only as long as the hub. */
   customRoomsPath?: string;
+  /** Where files dropped into a chat are kept. */
+  filesDir?: string;
   /** Reported to clients as the hub's version. */
   version?: string;
   pollMs?: number;
@@ -46,6 +48,7 @@ export async function startDaemon(options: DaemonOptions): Promise<Daemon> {
     journalPath: options.journalPath,
     selfPid: process.pid,
     version: options.version,
+    filesDir: options.filesDir,
     scan: () => scanSessions(client.sessions_dir),
     transport: new ChatterTransport(client),
     agentRoles: rolesPath ? loadAgentRoles(rolesPath) : { ...DEFAULT_AGENT_ROLES },

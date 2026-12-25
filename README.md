@@ -51,6 +51,10 @@ On Windows, download `bot-tavern-<version>-setup.exe` (installer) or `bot-tavern
 
 Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (0.2.0 or later, robot mode) to list past agent sessions, search them and read one. Install it where the agents run and have it on the `PATH`: this machine, or the WSL distro or ssh host the connection points at. "Index sessions" runs `sync --discover`, which reads every agent's session history on that machine into its local index. It is not available over the hub's network port.
 
+## Attaching files
+
+Drop a file anywhere in the window, or paste a screenshot into the message box. The hub saves it under `~/.local/bot-tavern/cache/<chat>/` on its own machine, where the agents run, and the message carries that path for them to open. The chat shows only that path, not the file's content. A file can be at most 5 MB, and nothing removes old ones.
+
 ## Transports
 
 A client reaches a hub over stdio (a spawned command such as `wsl.exe -e ...` or `ssh host ...`) or, for a hub on another host without ssh, an encrypted TCP port. There is no plaintext network transport. The network port uses a Noise NK handshake: only the hub holds a key, and the client pins it.

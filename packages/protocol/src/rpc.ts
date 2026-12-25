@@ -1,5 +1,8 @@
 import type { AgentRoles, ChatMessage, HubSettings, PeerStatus, Room, RulesInfo } from "./types.js";
 
+/** One file has to fit, base64 encoded, in a single protocol line. */
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
 export type MessageAction = "release" | "archive" | "assign";
 
 export interface CommandMap {
@@ -8,6 +11,8 @@ export interface CommandMap {
   list_rooms: { params: Record<string, never>; result: { rooms: Room[] } };
   list_messages: { params: { roomId: string; before?: number; limit?: number }; result: { messages: ChatMessage[] } };
   send_message: { params: { roomId: string; text: string }; result: { messageId: string } };
+  /** Saves a file on the hub's machine, where the agents run; `data` is base64. */
+  put_file: { params: { roomId: string; name: string; data: string }; result: { path: string } };
   create_room: { params: { title: string }; result: { room: Room } };
   /** Any room; a directory room keeps the new name too. */
   rename_room: { params: { roomId: string; title: string }; result: { room: Room } };
@@ -43,6 +48,7 @@ export const COMMAND_NAMES = [
   "list_rooms",
   "list_messages",
   "send_message",
+  "put_file",
   "create_room",
   "rename_room",
   "invite_peer",
