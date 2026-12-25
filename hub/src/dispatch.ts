@@ -71,6 +71,7 @@ const handlers: Handlers = {
   list_messages: (hub, p) => ({ messages: hub.listMessages(str(p, "roomId"), optInt(p, "before"), optInt(p, "limit")) }),
   send_message: async (hub, p) => ({ messageId: (await hub.sendUserMessage(str(p, "roomId"), str(p, "text"))).id }),
   create_room: (hub, p) => ({ room: hub.createRoom(str(p, "title")) }),
+  rename_room: (hub, p) => ({ room: hub.renameRoom(str(p, "roomId"), str(p, "title")) }),
   invite_peer: async (hub, p) => ({ room: await hub.invitePeer(str(p, "roomId"), str(p, "sessionId")) }),
   remove_peer: async (hub, p) => ({ room: await hub.removePeer(str(p, "roomId"), str(p, "handle")) }),
   close_room: async (hub, p) => {

@@ -217,6 +217,12 @@ main {
   border-bottom: 1px solid var(--line);
 }
 
+.room-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .room-header h1 {
   margin: 0;
   font-size: 16px;
