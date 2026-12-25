@@ -49,7 +49,7 @@ On Windows, download `bot-tavern-<version>-setup.exe` (installer) or `bot-tavern
 
 "Plugins" in the app's sidebar turns on optional parts that ship with the app; all are off by default.
 
-Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (0.1.0, robot mode) to search past agent sessions and read one. Install it where the agents run and have it on the `PATH`: this machine, or the WSL distro or ssh host the connection points at. "Index sessions" runs `sync --discover`, which reads every agent's session history on that machine into its local index. It is not available over the hub's network port.
+Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (0.2.0 or later, robot mode) to list past agent sessions, search them and read one. Install it where the agents run and have it on the `PATH`: this machine, or the WSL distro or ssh host the connection points at. "Index sessions" runs `sync --discover`, which reads every agent's session history on that machine into its local index. It is not available over the hub's network port.
 
 ## Transports
 

@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
-import type { AsgReply, AsgRequest, SearchHit, SessionContext } from "./shared.js";
+import { useEffect, useRef, useState } from "react";
+import type { AsgReply, AsgRequest, SearchHit, SessionContext, SessionSummary } from "./shared.js";
 
 export function AsgPanel() {
   const [query, setQuery] = useState("");
   const [searched, setSearched] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [recent, setRecent] = useState<SessionSummary[]>([]);
+  const [recentCursor, setRecentCursor] = useState<string | null>(null);
   const [session, setSession] = useState<{ id: string; context: SessionContext } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
@@ -43,6 +45,18 @@ export function AsgPanel() {
       setCursor(reply.nextCursor);
     });
 
+  const list = (from: string | null) =>
+    ask({ op: "sessions", ...(from ? { cursor: from } : {}) }, (reply) => {
+      const found = (reply.data as { sessions: SessionSummary[] }).sessions;
+      setSession(null);
+      setHits(null);
+      setRecent((earlier) => (from ? [...earlier, ...found] : found));
+      setRecentCursor(reply.nextCursor);
+    });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the panel opens
+  useEffect(() => list(null), []);
+
   const open = (id: string) => ask({ op: "context", sessionId: id }, (reply) => setSession({ id, context: reply.data as SessionContext }));
 
   return (
@@ -60,11 +74,14 @@ export function AsgPanel() {
           <button type="submit" disabled={busy || query.trim() === ""}>
             Search
           </button>
+          <button type="button" disabled={busy} onClick={() => list(null)}>
+            Recent sessions
+          </button>
           <button
             type="button"
             disabled={busy}
             title="Reads every agent's session history on that machine into the search index"
-            onClick={() => ask({ op: "sync" }, () => setNote({ bad: false, text: "The index is up to date." }))}
+            onClick={() => ask({ op: "sync" }, () => list(null))}
           >
             Index sessions
           </button>
@@ -91,6 +108,27 @@ export function AsgPanel() {
           </>
         ) : (
           <>
+            {hits === null &&
+              recent.map((item) => (
+                <button type="button" key={item.id} className="asg-item" onClick={() => open(item.id)}>
+                  <span className="asg-text">{item.title ?? item.id}</span>
+                  <small>
+                    {[
+                      item.provider,
+                      item.repo ?? item.working_directory,
+                      item.last_timestamp && new Date(item.last_timestamp).toLocaleString(),
+                      item.message_count !== null && `${item.message_count} messages`,
+                    ]
+                      .filter(Boolean)
+                      .join(" - ")}
+                  </small>
+                </button>
+              ))}
+            {hits === null && recentCursor && (
+              <button type="button" disabled={busy} onClick={() => list(recentCursor)}>
+                More sessions
+              </button>
+            )}
             {hits?.length === 0 && <p className="hint">Nothing found for "{searched}".</p>}
             {hits?.map((hit) => (
               <button type="button" key={hit.id} className="asg-item" disabled={!hit.session_id} onClick={() => hit.session_id && open(hit.session_id)}>

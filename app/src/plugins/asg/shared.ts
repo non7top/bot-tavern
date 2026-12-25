@@ -2,6 +2,7 @@
 export type AsgRequest =
   | { op: "search"; query: string; cursor?: string }
   | { op: "context"; sessionId: string }
+  | { op: "sessions"; cursor?: string }
   | { op: "sync" };
 
 export type AsgReply =
@@ -13,6 +14,16 @@ export interface SearchHit {
   session_id: string | null;
   text: string | null;
   occurrences?: number;
+}
+
+export interface SessionSummary {
+  id: string;
+  provider: string | null;
+  title: string | null;
+  repo: string | null;
+  working_directory: string | null;
+  last_timestamp: string | null;
+  message_count: number | null;
 }
 
 export interface ContextMessage {
