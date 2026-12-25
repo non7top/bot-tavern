@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/non7top/bot-tavern/compare/v0.9.0...v0.10.0) (2026-12-25)
+
+
+### Features
+
+* **rooms:** custom rooms with invited agents, drag and drop, and member lists in the sidebar ([4c400e8](https://github.com/non7top/bot-tavern/commit/4c400e853a7915197277d43a57231bf70557958d))
+* **rooms:** custom rooms, invitations and drag and drop ([731852b](https://github.com/non7top/bot-tavern/commit/731852b98e9b13b9b595bb8744251349ab93c51d))
+
 ## [0.9.0](https://github.com/non7top/bot-tavern/compare/v0.8.1...v0.9.0) (2026-12-24)
 
 
