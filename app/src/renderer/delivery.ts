@@ -1,4 +1,4 @@
-import { type ChatMessage, mentionedHandles, type PeerInfo } from "@bot-tavern/protocol";
+import { type ChatMessage, mentionedHandles, type PeerInfo, splitPayload } from "@bot-tavern/protocol";
 
 export interface DeliveryMark {
   text: string;
@@ -39,7 +39,7 @@ export function deliveryMark(message: ChatMessage): DeliveryMark | null {
     return { text: words, tone: "partial" };
   }
   // A grey tick: everyone has it. Two blue ones: everyone it was for has confirmed.
-  const names = mentionedHandles(message.content);
+  const names = mentionedHandles(splitPayload(message.content).body);
   const meant = message.deliveries.filter((d) => message.target === "all" || message.target === d.handle || names.has(d.handle) || names.has("all"));
   const confirmed = meant.length > 0 && meant.every((d) => d.status === "confirmed");
   return confirmed ? { text: "\u2713\u2713", tone: "confirmed", label: `${words}, confirmed` } : { text: "\u2713", tone: "sent", label: words };

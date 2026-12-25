@@ -52,6 +52,7 @@ export interface NewEntry {
 }
 
 interface InboundRow {
+  seq: number;
   id: string;
   room_id: string;
   received_at: number;
@@ -151,17 +152,23 @@ export class Journal {
     }));
   }
 
-  /** A peer's receipt for what recently reached it; returns the messages that changed. */
-  confirm(roomId: string, handle: string, now = Date.now()): string[] {
+  /** A peer's receipt for the messages it names, or for what recently reached it; returns those that changed. */
+  confirm(roomId: string, handle: string, refs?: readonly number[], now = Date.now()): string[] {
+    const scope = refs ? `AND seq IN (${refs.map(() => "?").join(", ")})` : "ORDER BY seq DESC LIMIT 100";
     const rows = this.db
       .prepare(
         `UPDATE deliveries SET status = 'confirmed', updated_at = ?
          WHERE handle = ? AND status = 'delivered'
-           AND inbound_id IN (SELECT id FROM inbound WHERE room_id = ? ORDER BY seq DESC LIMIT 100)
+           AND inbound_id IN (SELECT id FROM inbound WHERE room_id = ? ${scope})
          RETURNING inbound_id`,
       )
-      .all(now, handle, roomId) as unknown as { inbound_id: string }[];
+      .all(now, handle, roomId, ...(refs ?? [])) as unknown as { inbound_id: string }[];
     return rows.map((row) => row.inbound_id);
+  }
+
+  byRef(roomId: string, ref: number): ChatMessage | null {
+    const row = this.db.prepare("SELECT * FROM inbound WHERE room_id = ? AND seq = ?").get(roomId, ref) as unknown as InboundRow | undefined;
+    return row ? this.toMessage(row) : null;
   }
 
   /** Taking a reaction back keeps its row, switched off. */
@@ -183,17 +190,6 @@ export class Journal {
       byEmoji.set(row.emoji, [...(byEmoji.get(row.emoji) ?? []), row.handle]);
     }
     return [...byEmoji].map(([emoji, by]) => ({ emoji, by }));
-  }
-
-  /** The newest message a verified sender of this handle put in the room. */
-  latestFrom(roomId: string, handle: string): ChatMessage | null {
-    const row = this.db
-      .prepare(
-        `SELECT * FROM inbound WHERE room_id = ? AND sender_handle = ? AND sender_trust = 'verified' AND state NOT IN ('reaction', 'receipt')
-         ORDER BY seq DESC LIMIT 1`,
-      )
-      .get(roomId, handle) as unknown as InboundRow | undefined;
-    return row ? this.toMessage(row) : null;
   }
 
   note(id: string): string | null {
@@ -237,6 +233,7 @@ export class Journal {
     const reactions = this.reactions(row.id);
     return {
       id: row.id,
+      ref: row.seq,
       roomId: row.room_id,
       sender: {
         handle: row.sender_handle,

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Agent, uniqueName, until } from "../test/support.js";
+import { brief } from "./brief.testing.js";
 import { type Daemon, startDaemon } from "./daemon.js";
 
 let home: string;
@@ -48,7 +49,7 @@ describe("hub with real sockets", () => {
     alpha.send(`[From: user -> @all] @${b} hello from alpha`);
     await until(() => beta.received().length > 0, "beta to receive the routed message");
 
-    const delivered = beta.received()[0] ?? "";
+    const delivered = brief(beta.received()[0] ?? "");
     expect(delivered.endsWith(`[From: ${a} -> @${b}] @${b} hello from alpha`)).toBe(true);
     expect(alpha.received()).toEqual([]);
 

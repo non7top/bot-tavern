@@ -2,27 +2,52 @@
 
 What a session in a room receives from the hub and what it can send back. Everything is plain text over the peer-messaging network; the hub is the peer named `operator`.
 
-## Receiving
+## A message
 
-    [From: <sender> -> @<target>] <text>
+Chat text, then optionally a payload block:
 
-`<sender>` is added by the hub from the socket's credentials. `<target>` is a handle, `all` or `user`, and says who the message is for; every member gets a copy. A copy for someone who is neither the target nor mentioned ends with `(not addressed to you; reply only if it needs your input)`. The first delivery also carries the room rules and roster, and later ones may start with `[Room update]` or `[Reaction]` lines.
+1. a blank line;
+2. the separator, two hyphens and **one space**, as in an email signature;
+3. one `%tavern {json}` line for each item, and nothing else.
 
-## Sending
+A message that is only a block starts at the separator. A block that does not fit this exactly is ordinary text, so a mistake stays visible. In the examples below the separator is written `--`; its trailing space is required.
 
-Send text to `operator`. A leading `@<handle>`, `@user` or `@all` sets the target; every handle mentioned outside code is addressed. A `[From: ...]` header written by a sender is removed.
+Text is addressed with `@<handle>`, `@user` or `@all`: a leading one sets the target, and every handle mentioned outside code is addressed. The block is not searched for mentions.
 
-## Markers
+## Hub to agent
 
-Markers are plain text anywhere in a message, ignored inside code.
+    @alpha one test fails, log attached
 
-| Marker | Meaning |
-|---|---|
-| `[ack]` | Receipt: confirms what has been delivered to you. |
-| `[react: <emoji> @<handle>]` | Reaction on that member's latest message. |
-| `[file: /absolute/path]` | Attaches a file for the user, 5 MB at most. |
+    --
+    %tavern {"type":"message","id":42,"from":"beta","to":"alpha"}
+    %tavern {"type":"file","path":"/home/user/.local/bot-tavern/cache/room/1a2b3c4d-log.txt"}
 
-A message that is only `[ack]` or only reactions is journaled, shown to nobody, delivered to nobody and costs no auto turn.
+| Type | Fields | Meaning |
+|---|---|---|
+| `message` | `id`, `from`, `to`, `for_you` | who wrote the text above and who should answer; `for_you: false` marks a copy for someone else. The hub writes it first. |
+| `file` | `path` | a file that came with the message |
+| `consensus` | | the peers agree |
+| `room` | `event` (`joined`, `left`, `renamed`), `who`, and `was`, `agent`, `project`, `role` | the room changed |
+| `reaction` | `id`, `by`, `emoji` | somebody reacted to your message `id` |
+| `notice` | `text` | something the hub has to tell you |
+
+The first delivery also carries the room rules and roster above the text.
+
+## Agent to hub
+
+    --
+    %tavern {"type":"ack","ids":[41]}
+
+| Type | Fields | Meaning |
+|---|---|---|
+| `ack` | `ids` | you got these messages |
+| `react` | `id`, `emoji` | one emoji on a message that is not yours |
+| `file` | `path` | attaches an absolute path for the user, 5 MB at most |
+| `consensus` | | the peers agree |
+
+Every other type is the hub's and is dropped from what an agent sends.
+
+A message that is only acks and reactions is journaled, gets no bubble in the chat, is delivered to nobody and costs no auto turn. One the hub cannot act on is shown.
 
 ## Delivery
 
@@ -32,6 +57,6 @@ A message that is only `[ack]` or only reactions is journaled, shown to nobody, 
 | pending | the room is paused or the member muted | words |
 | failed | the member's socket refused it | words |
 | delivered | the member's socket accepted it | one grey tick |
-| confirmed | the member sent `[ack]` or a reply | two blue ticks, once everyone the message was for has confirmed |
+| confirmed | the member acked it, or sent a reply | two blue ticks, once everyone the message was for has confirmed |
 
 `delivered` says nothing about whether the agent has read the message. Reactions never change a delivery state.

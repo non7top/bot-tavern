@@ -1,10 +1,11 @@
-import { type ChatMessage, mixedProjects, parseMention, type PeerInfo } from "@bot-tavern/protocol";
+import { type ChatMessage, mixedProjects, parseMention, type PeerInfo, splitPayload } from "@bot-tavern/protocol";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentLook, peerDetails } from "./agents.js";
 import { keptPaths } from "./attachments.js";
 import { type DeliveryMark, deliveryMark, deliveryRows, outboxMark } from "./delivery.js";
 import { FileButton } from "./FileButton.js";
 import { MessageMarkdown, mentionsUser } from "./Markdown.js";
+import { Payload } from "./Payload.js";
 import { Reactions } from "./Reactions.js";
 import { nearBottom } from "./scroll.js";
 import type { QueuedMessage } from "./state.js";
@@ -162,9 +163,10 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
   const fromUser = message.sender.handle === "user" && message.sender.trust === "verified";
   const failed = message.deliveries.filter((d) => d.status === "failed");
   const mark = deliveryMark(message);
+  const { body, frames } = splitPayload(message.content);
   return (
     <article
-      className={`message${fromUser ? " from-user" : ""}${!fromUser && (message.target === "user" || mentionsUser(message.content)) ? " to-user" : ""}${message.consensus ? " consensus" : ""}`}
+      className={`message${fromUser ? " from-user" : ""}${!fromUser && (message.target === "user" || mentionsUser(body)) ? " to-user" : ""}${message.consensus ? " consensus" : ""}`}
       style={{ "--tint": fromUser ? USER_TINT : `hsl(${agentHue(message.sender.sessionId ?? message.sender.handle)} 55% 84%)` } as CSSProperties}
     >
       <header>
@@ -187,10 +189,11 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
         {message.consensus && <span className="state consensus">consensus</span>}
         <time>{new Date(message.createdAt).toLocaleTimeString()}</time>
       </header>
-      <MessageMarkdown content={message.content} />
+      <MessageMarkdown content={body} />
       {keptPaths(message.content).map((path) => (
         <FileButton key={path} path={path} />
       ))}
+      {frames.length > 0 && <Payload message={message} frames={frames} />}
       {failed.length > 0 && <div className="failures">Not delivered to {failed.map((d) => `@${d.handle} (${d.error ?? "error"})`).join(", ")}</div>}
       {message.state === "quarantined" && <Resolve {...props} />}
       <Reactions reactions={message.reactions ?? []} onReact={(emoji) => props.onReact(message.id, emoji)} />

@@ -977,3 +977,15 @@ button.mark {
 .message .mark.confirmed {
   color: #1668c7;
 }
+
+.payload {
+  margin-top: 6px;
+  color: #3a4150;
+  font-size: 12px;
+}
+
+.payload pre {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

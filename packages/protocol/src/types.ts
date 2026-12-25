@@ -89,6 +89,8 @@ export interface Reaction {
 
 export interface ChatMessage {
   id: string;
+  /** The short number agents name it by. */
+  ref?: number;
   roomId: string;
   sender: Sender;
   target: string;

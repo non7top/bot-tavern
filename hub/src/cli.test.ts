@@ -6,6 +6,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Agent, uniqueName, until } from "../test/support.js";
+import { brief } from "./brief.testing.js";
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "cli.js");
 
@@ -84,6 +85,6 @@ describe("bot-tavern-hub attach", () => {
 
     await call("send_message", { roomId: project, text: "please start" });
     await until(() => alpha.received().length > 0, "alpha to receive the message", 20000);
-    expect(alpha.received()[0]?.endsWith("[From: user -> @all] please start")).toBe(true);
+    expect(brief(alpha.received()[0] ?? "")).toContain("[From: user -> @all] please start");
   }, 60000);
 });

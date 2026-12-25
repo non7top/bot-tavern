@@ -56,7 +56,14 @@ beforeEach(() => {
 });
 
 const send = (sender: Sender, text: string) => router.handle(room, { sender, peerPid: 1, text });
-const sentTo = (handle: string) => transport.sent.filter((s) => s.to === handle).map((s) => s.text);
+/** Reads each delivery's payload header back as a short `[From: ...]` line, for one-line bodies. */
+const brief = (text: string) =>
+  text.replace(/^([^\n]*)\n\n-- \n%tavern (\{[^\n]*"type":"message"[^\n]*\})((?:\n%tavern [^\n]*)*)/gm, (_, body: string, json: string, rest: string) => {
+    const { from, to, for_you } = JSON.parse(json) as { from: string; to: string; for_you?: boolean };
+    const note = for_you === false ? "\n(not addressed to you; reply only if it needs your input)" : "";
+    return `[From: ${from} -> @${to}] ${body}${note}${rest}`;
+  });
+const sentTo = (handle: string) => transport.sent.filter((s) => s.to === handle).map((s) => brief(s.text));
 
 describe("routing", () => {
   it("delivers a user message to every peer with the true sender", async () => {
@@ -295,7 +302,7 @@ describe("batching messages that are not for a peer", () => {
   it("sends the addressed peer at once and keeps the message for the others", async () => {
     const message = await send(agent("alpha"), "@beta what do you think?");
     expect(batching.sent.map((s) => s.to)).toEqual(["beta"]);
-    expect(deferredFor("gamma")).toEqual([expect.stringContaining("not addressed to you")]);
+    expect(deferredFor("gamma")).toEqual([expect.stringContaining('"for_you":false')]);
     expect(message.state).toBe("routed");
     expect(message.deliveries).toEqual([
       { handle: "beta", status: "delivered", attempts: 1, error: null },

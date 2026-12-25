@@ -4,6 +4,7 @@ import {
   mentionedHandles,
   type PeerInfo,
   parseMention,
+  splitPayload,
   type Sender,
   USER_HANDLE,
 } from "@bot-tavern/protocol";
@@ -53,7 +54,7 @@ export class Router {
       roomId: room?.id ?? "",
       sender: inbound.sender,
       peerPid: inbound.peerPid,
-      target: parseMention(content).target,
+      target: parseMention(splitPayload(content).body).target,
       rawText: inbound.text,
       content,
       receivedAt: this.clock(),
@@ -120,7 +121,7 @@ export class Router {
     const message = this.mustGet(id);
     const sender = message.sender;
     const fromUser = isUser(sender);
-    const mention = parseMention(message.content);
+    const mention = parseMention(splitPayload(message.content).body);
 
     const isPeer = (handle: string) => handle !== sender.handle && room.peers.has(handle);
     let target = mention.target;
@@ -174,7 +175,7 @@ export class Router {
    * to call one, so that cannot get round the loop guard: with no turn left they stay bystanders.
    */
   private calledIn(room: RoomState, message: ChatMessage, costsTurn: boolean): ReadonlySet<string> {
-    const names = mentionedHandles(message.content);
+    const names = mentionedHandles(splitPayload(message.content).body);
     const peers = [...room.peers.keys()].filter((handle) => handle !== message.sender.handle);
     const called = names.has(ALL_HANDLE) ? peers : peers.filter((handle) => names.has(handle));
     if (costsTurn && !isUser(message.sender) && called.length > 0 && !room.consumeTurn()) {
@@ -185,7 +186,7 @@ export class Router {
 
   private async deliver(id: string, peer: PeerInfo, message: ChatMessage, called: ReadonlySet<string>): Promise<void> {
     const addressed = message.target === ALL_HANDLE || message.target === peer.handle || called.has(peer.handle);
-    const text = formatDelivery(message.sender.handle, message.target, message.content, addressed);
+    const text = formatDelivery(message.ref ?? 0, message.sender.handle, message.target, message.content, addressed);
     if (peer.muted) {
       this.journal.setDelivery(id, peer.handle, "pending");
       return;
