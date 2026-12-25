@@ -93,6 +93,15 @@ describe("changes", () => {
   });
 });
 
+describe("renames", () => {
+  it("reports a new handle so clients are told", () => {
+    const reg = registry();
+    reg.sync([session("worker", 10)]);
+    const changes = reg.sync([session("worker", 10, { name: "iris" })]);
+    expect(changes).toMatchObject([{ kind: "renamed", was: "worker", peer: { handle: "iris" } }]);
+  });
+});
+
 describe("peer settings", () => {
   it("keeps mute and role prompt when the handle changes", () => {
     const reg = registry();

@@ -389,6 +389,12 @@ export class Hub {
     }
     const room = this.registry.rooms.get(change.roomId);
     const { peer } = change;
+    if (change.kind === "renamed") {
+      for (const member of room?.peers.values() ?? []) {
+        this.transport.note(member.sessionId, `[Room update] @${change.was} is now @${peer.handle}.`);
+      }
+      return;
+    }
     const project = mixedProjects([peer, ...(room?.peers.values() ?? [])]) ? `, project ${peer.project}` : "";
     const line =
       change.kind === "joined"
