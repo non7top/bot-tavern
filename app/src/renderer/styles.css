@@ -228,6 +228,15 @@ main {
   font-size: 16px;
 }
 
+.project {
+  opacity: 0.6;
+  font-size: 0.85em;
+}
+
+.members .project {
+  margin-left: 6px;
+}
+
 .path {
   color: var(--muted);
   font-size: 12px;

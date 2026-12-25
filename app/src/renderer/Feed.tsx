@@ -1,4 +1,4 @@
-import { type ChatMessage, parseMention, type PeerInfo } from "@bot-tavern/protocol";
+import { type ChatMessage, mixedProjects, parseMention, type PeerInfo } from "@bot-tavern/protocol";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentLook, peerDetails } from "./agents.js";
 import { type DeliveryMark, deliveryMark, deliveryRows, outboxMark } from "./delivery.js";
@@ -165,6 +165,7 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
         >
           {message.sender.handle}
         </button>
+        {sender && mixedProjects(props.peers) && <span className="project">{sender.project}</span>}
         {message.sender.trust !== "verified" && <span className="trust">{message.sender.trust}</span>}
         <TargetBadge target={message.target} peers={props.peers} />
         {message.state !== "routed" && message.state !== "received" && <span className={`state ${message.state}`}>{message.state}</span>}

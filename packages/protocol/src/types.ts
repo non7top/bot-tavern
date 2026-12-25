@@ -26,6 +26,8 @@ export interface PeerInfo {
   sessionId: string;
   pid: number;
   cwd: string;
+  /** Name of the directory the session works in, whatever room it is in. */
+  project: string;
   /** The label the session's descriptor carries (for example `claude`, `opencode`); `unknown` when it has none. */
   agent: string;
   status: PeerStatus;

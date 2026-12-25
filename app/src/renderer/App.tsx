@@ -1,4 +1,4 @@
-import { MAX_ROOM_TITLE_LENGTH, type PeerInfo, type Room } from "@bot-tavern/protocol";
+import { MAX_ROOM_TITLE_LENGTH, mixedProjects, type PeerInfo, type Room } from "@bot-tavern/protocol";
 import { type DragEvent, useEffect, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
 import { loadEnabled, PLUGINS, saveEnabled } from "../plugins/index.js";
 import { PluginsDialog } from "../plugins/PluginsDialog.js";
@@ -135,6 +135,7 @@ function RoomTitle({ room }: { room: Room }) {
 
 function RoomHeader({ room, invitable, onMention }: { room: Room; invitable: Invitable[]; onMention(handle: string): void }) {
   const [max, setMax] = useState(String(room.maxAutoTurns));
+  const mixed = mixedProjects(room.peers);
   return (
     <header className="room-header">
       <div>
@@ -150,6 +151,7 @@ function RoomHeader({ room, invitable, onMention }: { room: Room; invitable: Inv
             <button type="button" className="name" title={`Address @${peer.handle}`} onClick={() => onMention(peer.handle)}>
               @{peer.handle}
             </button>
+            {mixed && <span className="project">{peer.project}</span>}
             <button type="button" title={peer.muted ? "Unmute" : "Mute"} onClick={() => store.mute(room.id, peer.handle, !peer.muted)}>
               {peer.muted ? "unmute" : "mute"}
             </button>
@@ -300,6 +302,7 @@ export function App() {
             <li key={peer.handle} draggable onDragStart={dragPeer(peer)} className={`peer ${peer.status}${peer.muted ? " muted" : ""}`}>
               <i className="dot" />
               <AgentIcon peer={peer} />@{peer.handle}
+              {mixedProjects(r.peers) && <span className="project">{peer.project}</span>}
             </li>
           ))}
         </ul>

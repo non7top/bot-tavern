@@ -14,6 +14,11 @@ export function toHandle(name: string): string {
 const suffixOf = (sessionId: string) => sessionId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4) || "x";
 
 /** One handle per session, unique and independent of input order. Clashes and reserved words get a sessionId suffix. */
+/** True when a room's members work in more than one project, so each one needs its project named. */
+export function mixedProjects(peers: readonly { project: string }[]): boolean {
+  return new Set(peers.map((peer) => peer.project)).size > 1;
+}
+
 export function assignHandles(
   peers: ReadonlyArray<{ sessionId: string; name: string }>,
   reserved: ReadonlySet<string> = RESERVED_HANDLES,
