@@ -735,9 +735,11 @@ button.mark {
   margin-top: 8px;
 }
 
-.resolve button,
-.resolve select {
-  color: var(--text);
+/* Controls inside the pastel bubbles are light, not the dark ones of the rest of the window. */
+.message :is(.resolve, .file) :is(button, select) {
+  background: rgb(255 255 255 / 65%);
+  border-color: rgb(0 0 0 / 25%);
+  color: #1b1f27;
 }
 
 .message .state {
