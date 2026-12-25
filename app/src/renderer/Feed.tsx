@@ -124,17 +124,30 @@ function DeliveryMarkView({ message, mark, peers }: { message: ChatMessage; mark
     };
   }, [open]);
 
+  const ticks = mark.label === undefined ? "" : " ticks";
   if (rows.length === 0) {
     return <span className={`mark ${mark.tone}`}>{mark.text}</span>;
   }
   return (
     <span className="mark-box" ref={box}>
-      <button type="button" className={`mark ${mark.tone}`} aria-expanded={open} title="Who received it" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className={`mark ${mark.tone}${ticks}`}
+        aria-expanded={open}
+        aria-label={mark.label}
+        title={mark.label ?? "Who received it"}
+        onClick={() => setOpen(!open)}
+      >
         {mark.text}
       </button>
       {open && (
         <div className="delivery-popup" role="dialog" aria-label="Delivery details">
           <div className="delivery-intro">Every agent in the room gets a copy of each message, whoever it is for.</div>
+          {message.reactions?.map((r) => (
+            <div key={r.emoji} className="delivery-intro">
+              {r.emoji} {r.by.join(", ")}
+            </div>
+          ))}
           {rows.map((row) => (
             <div key={row.handle} className="delivery-row">
               <span className="delivery-handle">@{row.handle}</span>

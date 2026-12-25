@@ -14,7 +14,7 @@ export const DEFAULT_RULES = [
 export const FILE_RULE = "- To hand the human a file, write [file: /absolute/path] in your message (5 MB at most). The hub keeps a copy they can save.";
 
 export const REACT_RULE =
-  "- When you agree with a point or support it and have nothing new to add, do not restate it: send just [react: \u{1F44D} @<sender>]. It marks their latest message and wakes nobody. The same goes for thanks and acknowledgements. Use any emoji, for fun too.";
+  "- When you agree with a point or support it and have nothing new to add, do not restate it: send just [react: \u{1F44D} @<sender>]. It marks their latest message and wakes nobody. The same goes for thanks, and for confirming you got a request: no 'ok' or 'on it' message. Use any emoji, for fun too.";
 
 const MAX_PENDING_NOTES = 20;
 const MAX_DEFERRED = 50;

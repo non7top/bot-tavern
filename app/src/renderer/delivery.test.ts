@@ -47,7 +47,12 @@ describe("deliveryMark", () => {
   });
 
   it("says how many agents got it", () => {
-    expect(deliveryMark(message("routed", ["delivered", "delivered"]))).toEqual({ text: "delivered 2 of 2", tone: "ok" });
+    expect(deliveryMark(message("routed", ["delivered", "delivered"]))).toEqual({ text: "\u2713", tone: "sent", label: "delivered 2 of 2" });
+  });
+
+  it("turns into two confirmed ticks once someone has reacted", () => {
+    const reacted = { ...message("routed", ["delivered"]), reactions: [{ emoji: "+1", by: ["a0", "user"] }] };
+    expect(deliveryMark(reacted)).toEqual({ text: "\u2713\u2713", tone: "confirmed", label: "delivered 1 of 1; +1 a0, user" });
   });
 
   it("counts queued, held and failed deliveries", () => {

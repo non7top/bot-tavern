@@ -2,7 +2,9 @@ import type { ChatMessage, PeerInfo } from "@bot-tavern/protocol";
 
 export interface DeliveryMark {
   text: string;
-  tone: "pending" | "ok" | "partial" | "bad";
+  tone: "pending" | "ok" | "partial" | "bad" | "sent" | "confirmed";
+  /** The words behind a mark that is only a symbol. */
+  label?: string;
 }
 
 /** What the marker on a message says about whether it reached the agents. Null when there is nothing to say. */
@@ -32,7 +34,14 @@ export function deliveryMark(message: ChatMessage): DeliveryMark | null {
   if (waiting > 0) {
     parts.push(`${waiting} held`);
   }
-  return { text: parts.join(", "), tone: delivered === total ? "ok" : "partial" };
+  const words = parts.join(", ");
+  if (delivered < total) {
+    return { text: words, tone: "partial" };
+  }
+  // A grey tick: everyone has it. Two blue ones: someone has confirmed with a reaction.
+  const reacted = message.reactions?.map((r) => `${r.emoji} ${r.by.join(", ")}`) ?? [];
+  const label = [words, ...reacted].join("; ");
+  return reacted.length > 0 ? { text: "\u2713\u2713", tone: "confirmed", label } : { text: "\u2713", tone: "sent", label };
 }
 
 export interface DeliveryRow {

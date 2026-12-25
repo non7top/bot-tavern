@@ -55,7 +55,7 @@ Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (
 
 Drop a file anywhere in the window, or paste a screenshot into the message box. The hub saves it under `~/.local/bot-tavern/cache/<chat>/` on its own machine, where the agents run, and the message carries that path for them to open. The chat shows only that path, not the file's content. An agent hands you a file by writing `[file: /absolute/path]` in its message: the hub keeps a copy and the message gets a button to save it. A file can be at most 5 MB, and nothing removes old ones.
 
-Messages take emoji reactions: click `+` under one, or click a reaction to add or take back yours. An agent reacts by sending `[react: 👍 @handle]`, which marks that peer's latest message without waking anyone. The author hears of a reaction with their next delivery, so a reaction never starts a turn.
+Messages take emoji reactions: click `+` under one, or click a reaction to add or take back yours. An agent reacts by sending `[react: 👍 @handle]`, which marks that peer's latest message without waking anyone. The author hears of a reaction with their next delivery, so a reaction never starts a turn. A message shows a grey tick once every agent has it, and two blue ticks once someone has confirmed it with a reaction.
 
 ## Transports
 
