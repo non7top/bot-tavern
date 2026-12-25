@@ -13,6 +13,9 @@ export const DEFAULT_RULES = [
 /** Added after the user's own rules too: without it no agent knows how to hand over a file. */
 export const FILE_RULE = "- To hand the human a file, write [file: /absolute/path] in your message (5 MB at most). The hub keeps a copy they can save.";
 
+export const REACT_RULE =
+  "- When you agree with a point or support it and have nothing new to add, do not restate it: send just [react: \u{1F44D} @<sender>]. It marks their latest message and wakes nobody. The same goes for thanks and acknowledgements. Use any emoji, for fun too.";
+
 const MAX_PENDING_NOTES = 20;
 const MAX_DEFERRED = 50;
 
@@ -55,6 +58,14 @@ export class PreludeTransport implements Transport {
     this.pending.set(sessionId, lines.slice(-MAX_PENDING_NOTES));
   }
 
+  /** Unlike room updates, a session not yet introduced still needs these: the roster does not replace them. */
+  private readonly remarks = new Map<string, string[]>();
+
+  /** Queues a line for a session's next delivery without waking it. */
+  remark(sessionId: string, line: string): void {
+    this.remarks.set(sessionId, [...(this.remarks.get(sessionId) ?? []), line].slice(-MAX_PENDING_NOTES));
+  }
+
   /** Messages that were not for a session, kept for its next delivery. */
   private readonly deferred = new Map<string, Deferred[]>();
 
@@ -82,6 +93,8 @@ export class PreludeTransport implements Transport {
   private async transmit(peer: PeerInfo, text: string): Promise<void> {
     const notes = this.pending.get(peer.sessionId) ?? [];
     this.pending.delete(peer.sessionId);
+    const remarks = this.remarks.get(peer.sessionId) ?? [];
+    this.remarks.delete(peer.sessionId);
     const batch = this.deferred.get(peer.sessionId) ?? [];
     this.deferred.delete(peer.sessionId);
     const earlier = batch.length > 0 ? `Earlier in the room, not addressed to you:\n${batch.map((entry) => entry.text).join("\n")}\n\n` : "";
@@ -91,14 +104,15 @@ export class PreludeTransport implements Transport {
       const members = this.roster(peer);
       const roster = members.length > 0 ? `\n${formatRoster(peer, members)}` : "";
       const role = peer.rolePrompt ? `\nYour role: ${peer.rolePrompt}` : "";
-      body = `${this.rules()}${this.extra ? `\n${this.extra}` : ""}${roster}${role}\n\n${earlier}${text}`;
+      body = `${this.rules()}${this.extra ? `\n${this.extra}` : ""}${roster}${role}\n\n${remarks.map((line) => `${line}\n`).join("")}${earlier}${text}`;
     } else {
-      body = `${notes.length > 0 ? `${notes.join("\n")}\n` : ""}${earlier}${text}`;
+      body = `${[...notes, ...remarks].map((line) => `${line}\n`).join("")}${earlier}${text}`;
     }
     try {
       await this.inner.send(peer, text === "" ? body.trimEnd() : body);
     } catch (error) {
       this.deferred.set(peer.sessionId, [...batch, ...(this.deferred.get(peer.sessionId) ?? [])]);
+      this.remarks.set(peer.sessionId, [...remarks, ...(this.remarks.get(peer.sessionId) ?? [])]);
       throw error;
     }
     this.introduced.add(peer.sessionId);

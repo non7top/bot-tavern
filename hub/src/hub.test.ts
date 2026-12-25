@@ -525,3 +525,32 @@ describe("custom rooms", () => {
     second.close();
   });
 });
+
+describe("reactions", () => {
+  it("lets an agent thumb up without waking anyone", async () => {
+    const asked = await hub.onInbound(frame(10, "@beta done"));
+    const sent = transport.sent.length;
+    const reply = await hub.onInbound(frame(11, "[react: \u{1F44D} @alpha]"));
+    expect(reply.state).toBe("reaction");
+    expect(transport.sent.length).toBe(sent);
+    expect(hub.journal.get(asked.id)?.reactions).toEqual([{ emoji: "\u{1F44D}", by: ["beta"] }]);
+    expect(hub.listMessages(ROOM).map((m) => m.id)).toEqual([asked.id]);
+    await hub.sendUserMessage(ROOM, "next");
+    expect(transport.to("alpha").at(-1)).toContain('[Reaction] beta reacted \u{1F44D} to your message "@beta done"');
+  });
+
+  it("routes the words around a reaction, and keeps a marker it cannot apply", async () => {
+    await hub.onInbound(frame(10, "plan"));
+    const both = await hub.onInbound(frame(11, "[react: \u{2705} @alpha] @user started"));
+    expect(both.content).toBe("@user started");
+    const bad = await hub.onInbound(frame(11, "[react: yes @alpha]"));
+    expect(bad).toMatchObject({ state: "routed", content: "[react: yes @alpha]" });
+  });
+
+  it("toggles the user's reaction", async () => {
+    const message = await hub.onInbound(frame(10, "ok?"));
+    expect(hub.react(message.id, "\u{1F44D}").reactions).toEqual([{ emoji: "\u{1F44D}", by: ["user"] }]);
+    expect(hub.react(message.id, "\u{1F44D}").reactions).toBeUndefined();
+    expect(() => hub.react(message.id, "lol")).toThrow("single emoji");
+  });
+});

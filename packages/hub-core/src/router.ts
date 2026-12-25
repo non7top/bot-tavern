@@ -29,6 +29,8 @@ export interface Inbound {
   text: string;
   /** What to route instead of the text, which stays in the journal as received. */
   content?: string;
+  /** Nothing but reactions: journaled like any message, but shown to and sent to nobody. */
+  reactionOnly?: boolean;
 }
 
 const PAUSED_NOTE = "room paused";
@@ -59,6 +61,10 @@ export class Router {
     if (!room || inbound.sender.trust !== "verified") {
       this.journal.setState(id, "quarantined", "sender not verified");
       return this.announce(id, "created");
+    }
+    if (inbound.reactionOnly) {
+      this.journal.setState(id, "reaction");
+      return this.mustGet(id);
     }
     return this.route(id, room);
   }

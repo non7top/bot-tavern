@@ -5,6 +5,7 @@ import { keptPaths } from "./attachments.js";
 import { type DeliveryMark, deliveryMark, deliveryRows, outboxMark } from "./delivery.js";
 import { FileButton } from "./FileButton.js";
 import { MessageMarkdown, mentionsUser } from "./Markdown.js";
+import { Reactions } from "./Reactions.js";
 import { nearBottom } from "./scroll.js";
 import type { QueuedMessage } from "./state.js";
 
@@ -23,6 +24,7 @@ interface FeedProps {
   onLoadOlder?(): Promise<number>;
   pageSize?: number;
   onResolve(messageId: string, action: "release" | "archive", roomId?: string, handle?: string): void;
+  onReact(messageId: string, emoji: string): void;
 }
 
 const USER_TINT = "hsl(212 85% 80%)";
@@ -183,6 +185,7 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
       ))}
       {failed.length > 0 && <div className="failures">Not delivered to {failed.map((d) => `@${d.handle} (${d.error ?? "error"})`).join(", ")}</div>}
       {message.state === "quarantined" && <Resolve {...props} />}
+      <Reactions reactions={message.reactions ?? []} onReact={(emoji) => props.onReact(message.id, emoji)} />
     </article>
   );
 }

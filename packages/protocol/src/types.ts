@@ -18,7 +18,7 @@ export interface Sender {
 }
 
 /** Every received message ends in exactly one settled state; none is deleted. "received" is the journaled-but-not-yet-routed state. */
-export type MessageState = "received" | "routed" | "held" | "failed" | "quarantined" | "archived";
+export type MessageState = "received" | "routed" | "held" | "failed" | "quarantined" | "archived" | "reaction";
 
 export interface PeerInfo {
   handle: string;
@@ -81,6 +81,12 @@ export interface Delivery {
   error: string | null;
 }
 
+export interface Reaction {
+  emoji: string;
+  /** Handles, in the order they reacted. */
+  by: string[];
+}
+
 export interface ChatMessage {
   id: string;
   roomId: string;
@@ -91,5 +97,6 @@ export interface ChatMessage {
   state: MessageState;
   consensus: boolean;
   deliveries: Delivery[];
+  reactions?: Reaction[];
   createdAt: number;
 }

@@ -400,6 +400,7 @@ export function App() {
                 onLoadOlder={room ? () => store.loadOlder(room.id) : undefined}
                 pageSize={PAGE}
                 onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)}
+                onReact={(id, emoji) => store.react(id, emoji)}
               />
               {room && <Composer ref={composer} roomId={room.id} handles={room.peers.map((p) => p.handle)} onSend={(text) => store.send(room.id, text)} />}
             </>
