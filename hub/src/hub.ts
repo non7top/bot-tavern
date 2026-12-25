@@ -11,17 +11,18 @@ import {
   MAX_RULES_LENGTH,
   type MessageAction,
   type PeerInfo,
+  replaceFileMarkers,
   type Room,
   type RulesInfo,
   type Sender,
   USER_HANDLE,
 } from "@bot-tavern/protocol";
-import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub-core";
-import { FileRefused, saveFile } from "./files.js";
-import { DEFAULT_RULES, PreludeTransport } from "./prelude.js";
+import { Journal, type RoomState, Router, stripForgedHeader, type Transport } from "@bot-tavern/hub-core";
+import { FileRefused, keepFile, readKept, saveFile } from "./files.js";
+import { DEFAULT_RULES, FILE_RULE, PreludeTransport } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import type { CustomRoom } from "./rooms.js";
-import { type InboundFacts, procParent, resolveSender } from "./sender.js";
+import { type InboundFacts, procParent, type Resolution, resolveSender } from "./sender.js";
 import { HUB_VERSION } from "./version.js";
 
 export type HubEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[EventName];
@@ -97,6 +98,7 @@ export class Hub {
       options.transport,
       (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? [],
       () => this.customRules ?? DEFAULT_RULES,
+      options.filesDir ? FILE_RULE : "",
     );
     this.router = new Router(
       this.journal,
@@ -153,6 +155,7 @@ export class Hub {
       sender: resolution.sender,
       peerPid: frame.peerPid,
       text: frame.text,
+      content: this.attached(frame.text, resolution),
     });
     if (message.state === "quarantined" && resolution.sender.trust === "claimed" && resolution.room) {
       await this.noticeClaimedSender(resolution.room, resolution.sender.handle);
@@ -176,15 +179,39 @@ export class Hub {
 
   putFile(roomId: string, name: string, data: string): string {
     this.mustRoom(roomId);
+    return this.files((dir) => saveFile(dir, roomId, name, data));
+  }
+
+  getFile(file: string): string {
+    return this.files((dir) => readKept(dir, file));
+  }
+
+  private files<T>(work: (dir: string) => T): T {
     const dir = this.options.filesDir;
     if (!dir) {
       throw new HubError(ERR_INVALID, "this hub does not keep files");
     }
     try {
-      return saveFile(dir, roomId, name, data);
+      return work(dir);
     } catch (error) {
       throw error instanceof FileRefused ? new HubError(ERR_INVALID, error.message) : error;
     }
+  }
+
+  /** Copies the files a verified agent attached and points its message at the copies. */
+  private attached(text: string, { sender, room }: Resolution): string | undefined {
+    const dir = this.options.filesDir;
+    if (!dir || !room || sender.trust !== "verified") {
+      return undefined;
+    }
+    return replaceFileMarkers(stripForgedHeader(text), (source) => {
+      try {
+        return `[file: ${keepFile(dir, room.id, source)}]`;
+      } catch (error) {
+        const reason = error instanceof FileRefused ? error.message : "it could not be read";
+        return `[file not attached: ${source} (${reason})]`;
+      }
+    });
   }
 
   createRoom(title: string): Room {

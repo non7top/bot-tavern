@@ -10,6 +10,9 @@ export const DEFAULT_RULES = [
   "- When you and your peers agree, send a summary marked [CONSENSUS] with @user. If you need a decision from the human, ask with @user.",
 ].join("\n");
 
+/** Added after the user's own rules too: without it no agent knows how to hand over a file. */
+export const FILE_RULE = "- To hand the human a file, write [file: /absolute/path] in your message (5 MB at most). The hub keeps a copy they can save.";
+
 const MAX_PENDING_NOTES = 20;
 const MAX_DEFERRED = 50;
 
@@ -38,6 +41,8 @@ export class PreludeTransport implements Transport {
     private readonly inner: Transport,
     private readonly roster: (peer: PeerInfo) => readonly PeerInfo[] = () => [],
     private readonly rules: () => string = () => DEFAULT_RULES,
+    /** A rule the hub adds whatever the rules say. */
+    private readonly extra = "",
   ) {}
 
   /** Room changes a session has not heard about yet; they ride on its next delivery instead of waking it. */
@@ -86,7 +91,7 @@ export class PreludeTransport implements Transport {
       const members = this.roster(peer);
       const roster = members.length > 0 ? `\n${formatRoster(peer, members)}` : "";
       const role = peer.rolePrompt ? `\nYour role: ${peer.rolePrompt}` : "";
-      body = `${this.rules()}${roster}${role}\n\n${earlier}${text}`;
+      body = `${this.rules()}${this.extra ? `\n${this.extra}` : ""}${roster}${role}\n\n${earlier}${text}`;
     } else {
       body = `${notes.length > 0 ? `${notes.join("\n")}\n` : ""}${earlier}${text}`;
     }

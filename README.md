@@ -53,7 +53,7 @@ Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (
 
 ## Attaching files
 
-Drop a file anywhere in the window, or paste a screenshot into the message box. The hub saves it under `~/.local/bot-tavern/cache/<chat>/` on its own machine, where the agents run, and the message carries that path for them to open. The chat shows only that path, not the file's content. A file can be at most 5 MB, and nothing removes old ones.
+Drop a file anywhere in the window, or paste a screenshot into the message box. The hub saves it under `~/.local/bot-tavern/cache/<chat>/` on its own machine, where the agents run, and the message carries that path for them to open. The chat shows only that path, not the file's content. An agent hands you a file by writing `[file: /absolute/path]` in its message: the hub keeps a copy and the message gets a button to save it. A file can be at most 5 MB, and nothing removes old ones.
 
 ## Transports
 

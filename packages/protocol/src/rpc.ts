@@ -13,6 +13,8 @@ export interface CommandMap {
   send_message: { params: { roomId: string; text: string }; result: { messageId: string } };
   /** Saves a file on the hub's machine, where the agents run; `data` is base64. */
   put_file: { params: { roomId: string; name: string; data: string }; result: { path: string } };
+  /** A file the hub keeps, dropped by the user or attached by an agent; `data` is base64. */
+  get_file: { params: { path: string }; result: { data: string } };
   create_room: { params: { title: string }; result: { room: Room } };
   /** Any room; a directory room keeps the new name too. */
   rename_room: { params: { roomId: string; title: string }; result: { room: Room } };
@@ -49,6 +51,7 @@ export const COMMAND_NAMES = [
   "list_messages",
   "send_message",
   "put_file",
+  "get_file",
   "create_room",
   "rename_room",
   "invite_peer",
