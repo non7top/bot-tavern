@@ -940,3 +940,23 @@ button.mark {
   gap: 8px;
   margin-top: 8px;
 }
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.reaction {
+  padding: 0 8px;
+  border-radius: 10px;
+  border-color: rgb(0 0 0 / 20%);
+  background: rgb(255 255 255 / 55%);
+  color: #1b1f27;
+}
+
+.reaction.mine {
+  border-color: #1b4f9c;
+  background: #fff;
+}

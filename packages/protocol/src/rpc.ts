@@ -35,6 +35,8 @@ export interface CommandMap {
   reset_rules: { params: Record<string, never>; result: RulesInfo };
   get_hub_settings: { params: Record<string, never>; result: HubSettings };
   set_hub_settings: { params: Partial<HubSettings>; result: HubSettings };
+  /** Adds the user's reaction to a message, or takes it back if it is already there. */
+  react: { params: { messageId: string; emoji: string }; result: { message: ChatMessage } };
   resolve_message: {
     params: { messageId: string; action: MessageAction; roomId?: string; handle?: string };
     result: { message: ChatMessage };
@@ -69,6 +71,7 @@ export const COMMAND_NAMES = [
   "reset_rules",
   "get_hub_settings",
   "set_hub_settings",
+  "react",
   "resolve_message",
 ] as const satisfies readonly CommandName[];
 

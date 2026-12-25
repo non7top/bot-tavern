@@ -222,6 +222,10 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
     setAutoTurns: (roomId: string, max: number) => roomCall("set_auto_turns", { roomId, max }),
     mute: (roomId: string, handle: string, muted: boolean) => roomCall("mute_peer", { roomId, handle, muted }),
     setDefaultResponder: (roomId: string, handle: string | null) => roomCall("set_default_responder", { roomId, handle }),
+    async react(messageId: string, emoji: string) {
+      const { message } = await call<{ message: ChatMessage }>("react", { messageId, emoji });
+      dispatch({ type: "event", name: "message_updated", params: { message } });
+    },
     async resolve(messageId: string, action: "release" | "archive", roomId?: string, handle?: string) {
       const { message } = await call<{ message: ChatMessage }>("resolve_message", { messageId, action, roomId, handle });
       dispatch({ type: "event", name: "message_updated", params: { message } });

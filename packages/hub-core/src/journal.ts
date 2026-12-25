@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { ChatMessage, Delivery, DeliveryStatus, MessageState, Sender, SenderTrust } from "@bot-tavern/protocol";
+import type { ChatMessage, Delivery, DeliveryStatus, MessageState, Reaction, Sender, SenderTrust } from "@bot-tavern/protocol";
 import { hasConsensusMarker } from "./format.js";
 
 const SCHEMA = `
@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS deliveries (
   error TEXT,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (inbound_id, handle)
+);
+CREATE TABLE IF NOT EXISTS reactions (
+  inbound_id TEXT NOT NULL,
+  handle TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  active INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (inbound_id, handle, emoji)
 );
 `;
 
@@ -143,6 +151,38 @@ export class Journal {
     }));
   }
 
+  /** Taking a reaction back keeps its row, switched off. */
+  setReaction(id: string, handle: string, emoji: string, active: boolean, now = Date.now()): void {
+    this.db
+      .prepare(
+        `INSERT INTO reactions (inbound_id, handle, emoji, active, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (inbound_id, handle, emoji) DO UPDATE SET active = excluded.active, updated_at = excluded.updated_at`,
+      )
+      .run(id, handle, emoji, active ? 1 : 0, now);
+  }
+
+  reactions(id: string): Reaction[] {
+    const rows = this.db
+      .prepare("SELECT handle, emoji FROM reactions WHERE inbound_id = ? AND active = 1 ORDER BY updated_at, rowid")
+      .all(id) as unknown as { handle: string; emoji: string }[];
+    const byEmoji = new Map<string, string[]>();
+    for (const row of rows) {
+      byEmoji.set(row.emoji, [...(byEmoji.get(row.emoji) ?? []), row.handle]);
+    }
+    return [...byEmoji].map(([emoji, by]) => ({ emoji, by }));
+  }
+
+  /** The newest message a verified sender of this handle put in the room. */
+  latestFrom(roomId: string, handle: string): ChatMessage | null {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM inbound WHERE room_id = ? AND sender_handle = ? AND sender_trust = 'verified' AND state != 'reaction'
+         ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(roomId, handle) as unknown as InboundRow | undefined;
+    return row ? this.toMessage(row) : null;
+  }
+
   note(id: string): string | null {
     const row = this.db.prepare("SELECT note FROM inbound WHERE id = ?").get(id) as { note: string | null } | undefined;
     return row?.note ?? null;
@@ -164,7 +204,7 @@ export class Journal {
   room(roomId: string, limit = 200, before = Number.MAX_SAFE_INTEGER): ChatMessage[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? AND received_at < ? ORDER BY seq DESC LIMIT ?)
+        `SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? AND received_at < ? AND state != 'reaction' ORDER BY seq DESC LIMIT ?)
          ORDER BY seq`,
       )
       .all(roomId, before, limit) as unknown as InboundRow[];
@@ -181,6 +221,7 @@ export class Journal {
   }
 
   private toMessage(row: InboundRow): ChatMessage {
+    const reactions = this.reactions(row.id);
     return {
       id: row.id,
       roomId: row.room_id,
@@ -196,6 +237,7 @@ export class Journal {
       state: row.state as MessageState,
       consensus: hasConsensusMarker(row.content),
       deliveries: this.deliveries(row.id),
+      ...(reactions.length > 0 && { reactions }),
       createdAt: row.received_at,
     };
   }

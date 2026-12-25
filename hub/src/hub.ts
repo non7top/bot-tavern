@@ -7,11 +7,13 @@ import {
   HUB_PEER_NAME,
   DEFAULT_HUB_SETTINGS,
   type HubSettings,
+  isEmoji,
   MAX_ROOM_TITLE_LENGTH,
   MAX_RULES_LENGTH,
   type MessageAction,
   type PeerInfo,
   replaceFileMarkers,
+  replaceReactionMarkers,
   type Room,
   type RulesInfo,
   type Sender,
@@ -19,7 +21,7 @@ import {
 } from "@bot-tavern/protocol";
 import { Journal, type RoomState, Router, stripForgedHeader, type Transport } from "@bot-tavern/hub-core";
 import { FileRefused, keepFile, readKept, saveFile } from "./files.js";
-import { DEFAULT_RULES, FILE_RULE, PreludeTransport } from "./prelude.js";
+import { DEFAULT_RULES, FILE_RULE, PreludeTransport, REACT_RULE } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import type { CustomRoom } from "./rooms.js";
 import { type InboundFacts, procParent, type Resolution, resolveSender } from "./sender.js";
@@ -98,7 +100,7 @@ export class Hub {
       options.transport,
       (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? [],
       () => this.customRules ?? DEFAULT_RULES,
-      options.filesDir ? FILE_RULE : "",
+      options.filesDir ? `${FILE_RULE}\n${REACT_RULE}` : REACT_RULE,
     );
     this.router = new Router(
       this.journal,
@@ -151,11 +153,12 @@ export class Hub {
       await this.refresh();
       resolution = resolveSender(frame, this.registry, this.options.selfPid, parentOf);
     }
+    const reacted = this.reacted(this.attached(frame.text, resolution) ?? stripForgedHeader(frame.text), resolution);
     const message = await this.router.handle(resolution.room, {
       sender: resolution.sender,
       peerPid: frame.peerPid,
       text: frame.text,
-      content: this.attached(frame.text, resolution),
+      ...reacted,
     });
     if (message.state === "quarantined" && resolution.sender.trust === "claimed" && resolution.room) {
       await this.noticeClaimedSender(resolution.room, resolution.sender.handle);
@@ -178,6 +181,53 @@ export class Hub {
     room.noteUserMessage();
     await this.releaseHeld(room, "held");
     return this.router.handle(room, { sender: user, peerPid: null, text });
+  }
+
+  /** The user's reaction goes on, or comes off if it is there already. */
+  react(messageId: string, emoji: string): ChatMessage {
+    const message = this.journal.get(messageId);
+    if (!message) {
+      throw new HubError(ERR_NOT_FOUND, `no message ${messageId}`);
+    }
+    if (!isEmoji(emoji)) {
+      throw new HubError(ERR_INVALID, "a reaction is a single emoji");
+    }
+    const had = message.reactions?.some((r) => r.emoji === emoji && r.by.includes(USER_HANDLE)) ?? false;
+    return this.setReaction(message, USER_HANDLE, emoji, !had);
+  }
+
+  private setReaction(message: ChatMessage, by: string, emoji: string, active: boolean): ChatMessage {
+    this.journal.setReaction(message.id, by, emoji, active);
+    const { sessionId } = message.sender;
+    if (active && sessionId) {
+      const excerpt = message.content.replace(/\s+/g, " ").slice(0, 80);
+      this.transport.remark(sessionId, `[Reaction] ${by} reacted ${emoji} to your message "${excerpt}"`);
+    }
+    const updated = this.journal.get(message.id) ?? message;
+    this.emit({ name: "message_updated", params: { message: updated } });
+    return updated;
+  }
+
+  /** Applies the reactions a verified agent wrote and takes their markers out of what gets routed. */
+  private reacted(content: string, { sender, room }: Resolution): { content: string; reactionOnly: boolean } {
+    if (!room || sender.trust !== "verified") {
+      return { content, reactionOnly: false };
+    }
+    let applied = 0;
+    const rest = replaceReactionMarkers(content, (emoji, handle, marker) => {
+      const target = handle === sender.handle ? null : this.journal.latestFrom(room.id, handle);
+      // One that cannot be applied stays in the message, where it can be seen.
+      if (!target || !isEmoji(emoji)) {
+        return marker;
+      }
+      this.setReaction(target, sender.handle, emoji, true);
+      applied += 1;
+      return "";
+    }).trim();
+    if (applied === 0) {
+      return { content, reactionOnly: false };
+    }
+    return rest === "" ? { content, reactionOnly: true } : { content: rest, reactionOnly: false };
   }
 
   putFile(roomId: string, name: string, data: string): string {
