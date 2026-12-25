@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/non7top/bot-tavern/compare/v0.11.0...v0.12.0) (2026-12-25)
+
+
+### Features
+
+* **rooms:** rename any room ([fe17607](https://github.com/non7top/bot-tavern/commit/fe17607db95f53c434ef515c63350d931d99a1e6))
+* **rooms:** rename any room ([b10503f](https://github.com/non7top/bot-tavern/commit/b10503f7cecd61e42b3190e9cdbe261c4705b189))
+
 ## [0.11.0](https://github.com/non7top/bot-tavern/compare/v0.10.0...v0.11.0) (2026-12-25)
 
 
