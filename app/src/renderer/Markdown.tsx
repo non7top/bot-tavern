@@ -35,6 +35,10 @@ interface MdNode {
 const SKIP_MENTION_PARENTS = new Set(["code", "inlineCode", "link", "linkReference", "definition", "image", "html"]);
 
 /** Separates leading `@handle` addressing from an immediately following Markdown block opener. */
+export function mentionsUser(content: string): boolean {
+  return (content.match(MENTION_SPLIT) ?? []).some((token) => token.toLowerCase() === "@user");
+}
+
 export function prepareMessageMarkdown(content: string): string {
   const match = LEADING_MENTION_BEFORE_BLOCK.exec(content);
   if (!match?.[1]) {
@@ -146,7 +150,7 @@ function splitMentions(value: string): MdNode[] | null {
     }
     out.push({
       type: "mention",
-      data: { hName: "span", hProperties: { className: ["md-mention"] } },
+      data: { hName: "span", hProperties: { className: token.toLowerCase() === "@user" ? ["md-mention", "md-mention-user"] : ["md-mention"] } },
       children: [{ type: "text", value: token }],
     });
     last = start + token.length;

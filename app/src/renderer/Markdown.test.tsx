@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { MessageMarkdown, prepareMessageMarkdown } from "./Markdown.js";
+import { MessageMarkdown, mentionsUser, prepareMessageMarkdown } from "./Markdown.js";
 
 const render = (content: string) => renderToStaticMarkup(<MessageMarkdown content={content} />);
 
@@ -22,7 +22,7 @@ describe("MessageMarkdown", () => {
     const html = render(
       '@user > [!IMPORTANT]\n> **# alpha:** "Drop the next job - prose, docs, or tearing holes in `@beta`\'s plans - I\'m locked in!"',
     );
-    expect(html).toContain('<span class="md-mention">@user</span>');
+    expect(html).toContain('<span class="md-mention md-mention-user">@user</span>');
     expect(html).toContain('class="markdown-alert markdown-alert-important"');
     expect(html).toContain('data-alert="important"');
     expect(html).toContain("<span>Important</span>");
@@ -102,6 +102,12 @@ describe("MessageMarkdown", () => {
     expect(html).toContain('<span class="md-mention">@alpha</span>');
     expect(html).not.toContain('<span class="md-mention">@example</span>');
     expect(html).toContain('<a href="https://example.com/@beta" target="_blank" rel="noreferrer noopener">');
+  });
+
+  it("marks a mention of the user apart from others", () => {
+    expect(render("done, @User")).toContain('class="md-mention md-mention-user"');
+    expect(mentionsUser("@alpha then @user.")).toBe(true);
+    expect(mentionsUser("mail me@user.example or ask @username")).toBe(false);
   });
 
   it("keeps multiplication stars and single tildes as typed", () => {
