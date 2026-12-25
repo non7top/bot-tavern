@@ -9,6 +9,22 @@ function maskCode(text: string): string {
   return text.replace(/```[\s\S]*?(?:```|$)/g, blank).replace(/`[^`\n]*`/g, blank);
 }
 
+const FILE_MARKER = /\[file:[ \t]*(\/[^\]\n]+?)[ \t]*\]/g;
+
+/** Rewrites every `[file: /path]` outside code with what `replace` returns for its path. */
+export function replaceFileMarkers(text: string, replace: (path: string) => string): string {
+  let out = "";
+  let last = 0;
+  // Masking keeps every offset, so a match in the masked text is cut from the original.
+  for (const found of maskCode(text).matchAll(FILE_MARKER)) {
+    const end = found.index + found[0].length;
+    const path = text.slice(found.index, end).replace(FILE_MARKER, "$1");
+    out += text.slice(last, found.index) + replace(path);
+    last = end;
+  }
+  return out + text.slice(last);
+}
+
 export interface Mention {
   target: string;
   explicit: boolean;

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { MAX_FILE_BYTES } from "@bot-tavern/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { saveFile } from "./files.js";
+import { keepFile, readKept, saveFile } from "./files.js";
 
 const data = Buffer.from("png").toString("base64");
 
@@ -29,6 +29,22 @@ describe("files", () => {
     const file = saveFile(cache, "../../x", "../../.bashrc", data);
     expect(path.relative(cache, file).split(path.sep)).toHaveLength(2);
     expect(path.basename(file)).toMatch(/-bashrc$/);
+  });
+
+  it("keeps a copy of an agent's file and reads back only what is in the cache", () => {
+    const source = path.join(tmp, "Отчет 1.pdf");
+    fs.writeFileSync(source, "pdf");
+    const kept = keepFile(cache, "r", source);
+    expect(path.basename(kept)).toMatch(/^[0-9a-f]{8}-Отчет_1\.pdf$/);
+    expect(readKept(cache, kept)).toBe(Buffer.from("pdf").toString("base64"));
+
+    const link = path.join(path.dirname(kept), "link");
+    fs.symlinkSync(source, link);
+    for (const file of [source, link, path.dirname(kept)]) {
+      expect(() => readKept(cache, file)).toThrow("not a file kept");
+    }
+    expect(() => keepFile(cache, "r", tmp)).toThrow("not a file");
+    expect(() => keepFile(cache, "r", path.join(tmp, "nope"))).toThrow("no such file");
   });
 
   it("refuses empty and oversized files", () => {

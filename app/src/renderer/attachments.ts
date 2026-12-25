@@ -11,3 +11,19 @@ export function appendPath(text: string, path: string): string {
   const before = text.trimEnd();
   return `${before}${before ? " " : ""}${path} `;
 }
+
+const KEPT = /\/[^\s"'`()<>[\]]*\/\.local\/bot-tavern\/cache\/[\p{L}\p{N}._-]+\/[\p{L}\p{N}._-]*[\p{L}\p{N}_-]/gu;
+
+/** The files the hub keeps that a message points at. */
+export function keptPaths(content: string): string[] {
+  return [...new Set(content.match(KEPT) ?? [])];
+}
+
+/** The file's own name, without the prefix the hub put on it. */
+export function fileName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1).replace(/^[0-9a-f]{8}-/, "");
+}
+
+export function fromBase64(data: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+}

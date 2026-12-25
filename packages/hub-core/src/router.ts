@@ -26,6 +26,8 @@ export interface Inbound {
   sender: Sender;
   peerPid: number | null;
   text: string;
+  /** What to route instead of the text, which stays in the journal as received. */
+  content?: string;
 }
 
 const PAUSED_NOTE = "room paused";
@@ -43,7 +45,7 @@ export class Router {
 
   /** Journals the message first; every outcome after that is a state change on the journal row. */
   async handle(room: RoomState | null, inbound: Inbound): Promise<ChatMessage> {
-    const content = stripForgedHeader(inbound.text);
+    const content = inbound.content ?? stripForgedHeader(inbound.text);
     const id = this.journal.append({
       roomId: room?.id ?? "",
       sender: inbound.sender,

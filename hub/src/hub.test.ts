@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { MAX_RULES_LENGTH, type PeerInfo } from "@bot-tavern/protocol";
 import type { Transport } from "@bot-tavern/hub-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -64,6 +67,33 @@ beforeEach(async () => {
 });
 
 afterEach(() => hub.close());
+
+describe("attached files", () => {
+  it("copies a verified agent's file, points the message at the copy and keeps the raw text", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bot-tavern-attach-"));
+    const source = path.join(tmp, "report.txt");
+    fs.writeFileSync(source, "done");
+    const filing = new Hub({
+      journalPath: ":memory:",
+      selfPid: SELF,
+      scan: () => sessions,
+      transport,
+      parentOf: () => null,
+      filesDir: path.join(tmp, "cache"),
+    });
+    await filing.refresh();
+    const text = `@user [file: ${source}] not \`[file: /etc/hosts]\` [file: /nope]`;
+    const message = await filing.onInbound(frame(10, text));
+    const kept = /\[file: ([^\]]*cache[^\]]*)\]/.exec(message.content)?.[1] ?? "";
+    expect(Buffer.from(filing.getFile(kept), "base64").toString()).toBe("done");
+    expect(message.content).toContain("`[file: /etc/hosts]`");
+    expect(message.content).toContain("[file not attached: /nope (no such file)]");
+    expect(message.rawText).toBe(text);
+    expect(transport.to("beta")[0]).toContain("write [file: /absolute/path]");
+    filing.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+});
 
 describe("inbound", () => {
   it("routes a verified agent message with the true sender and the room rules on first contact", async () => {
