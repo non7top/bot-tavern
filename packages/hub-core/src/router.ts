@@ -29,8 +29,8 @@ export interface Inbound {
   text: string;
   /** What to route instead of the text, which stays in the journal as received. */
   content?: string;
-  /** Nothing but reactions: journaled like any message, but shown to and sent to nobody. */
-  reactionOnly?: boolean;
+  /** Nothing but reactions or a receipt: journaled like any message, but shown to and sent to nobody. */
+  silent?: "reaction" | "receipt";
 }
 
 const PAUSED_NOTE = "room paused";
@@ -62,8 +62,8 @@ export class Router {
       this.journal.setState(id, "quarantined", "sender not verified");
       return this.announce(id, "created");
     }
-    if (inbound.reactionOnly) {
-      this.journal.setState(id, "reaction");
+    if (inbound.silent) {
+      this.journal.setState(id, inbound.silent);
       return this.mustGet(id);
     }
     return this.route(id, room);
@@ -99,7 +99,7 @@ export class Router {
       pausedNow = room.paused;
     }
     const called = this.calledIn(room, message, false);
-    const todo = message.deliveries.filter((d) => d.status !== "delivered" && d.status !== "queued");
+    const todo = message.deliveries.filter((d) => d.status !== "delivered" && d.status !== "confirmed" && d.status !== "queued");
     await Promise.all(
       todo.map(async (d) => {
         const peer = room.peers.get(d.handle);

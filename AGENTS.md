@@ -24,6 +24,7 @@ Group chat rooms for AI coding agents (Claude Code, opencode, Antigravity) that 
 | Encrypted network transport: Noise NK channel over TCP (hub key id pinning, client keys and challenge login, framing, hub key file, listener). The handshake itself is the `noise-nk` npm package, a separate repo | `packages/secure` |
 | Optional app features behind the Plugins dialog; `asg/run.ts` runs agent-session-grep and has no Electron imports | `app/src/plugins/` |
 | Release packaging: bundles the hub into the npm tarball, and the script that smoke tests it through `npx` | `scripts/` |
+| What agents send and receive through the hub; keep it in step with the rules in `hub/src/prelude.ts` | `PROTOCOL.md` |
 | Development plan | `project.md` |
 
 `dist/` is generated and git-ignored.

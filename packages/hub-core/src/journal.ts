@@ -151,6 +151,19 @@ export class Journal {
     }));
   }
 
+  /** A peer's receipt for what recently reached it; returns the messages that changed. */
+  confirm(roomId: string, handle: string, now = Date.now()): string[] {
+    const rows = this.db
+      .prepare(
+        `UPDATE deliveries SET status = 'confirmed', updated_at = ?
+         WHERE handle = ? AND status = 'delivered'
+           AND inbound_id IN (SELECT id FROM inbound WHERE room_id = ? ORDER BY seq DESC LIMIT 100)
+         RETURNING inbound_id`,
+      )
+      .all(now, handle, roomId) as unknown as { inbound_id: string }[];
+    return rows.map((row) => row.inbound_id);
+  }
+
   /** Taking a reaction back keeps its row, switched off. */
   setReaction(id: string, handle: string, emoji: string, active: boolean, now = Date.now()): void {
     this.db
@@ -176,7 +189,7 @@ export class Journal {
   latestFrom(roomId: string, handle: string): ChatMessage | null {
     const row = this.db
       .prepare(
-        `SELECT * FROM inbound WHERE room_id = ? AND sender_handle = ? AND sender_trust = 'verified' AND state != 'reaction'
+        `SELECT * FROM inbound WHERE room_id = ? AND sender_handle = ? AND sender_trust = 'verified' AND state NOT IN ('reaction', 'receipt')
          ORDER BY seq DESC LIMIT 1`,
       )
       .get(roomId, handle) as unknown as InboundRow | undefined;
@@ -204,7 +217,7 @@ export class Journal {
   room(roomId: string, limit = 200, before = Number.MAX_SAFE_INTEGER): ChatMessage[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? AND received_at < ? AND state != 'reaction' ORDER BY seq DESC LIMIT ?)
+        `SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? AND received_at < ? AND state NOT IN ('reaction', 'receipt') ORDER BY seq DESC LIMIT ?)
          ORDER BY seq`,
       )
       .all(roomId, before, limit) as unknown as InboundRow[];

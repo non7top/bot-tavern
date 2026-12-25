@@ -143,11 +143,6 @@ function DeliveryMarkView({ message, mark, peers }: { message: ChatMessage; mark
       {open && (
         <div className="delivery-popup" role="dialog" aria-label="Delivery details">
           <div className="delivery-intro">Every agent in the room gets a copy of each message, whoever it is for.</div>
-          {message.reactions?.map((r) => (
-            <div key={r.emoji} className="delivery-intro">
-              {r.emoji} {r.by.join(", ")}
-            </div>
-          ))}
           {rows.map((row) => (
             <div key={row.handle} className="delivery-row">
               <span className="delivery-handle">@{row.handle}</span>

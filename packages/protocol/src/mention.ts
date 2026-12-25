@@ -47,13 +47,23 @@ export function isEmoji(text: string): boolean {
   return text.length <= 16 && /^\p{Extended_Pictographic}(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f)*$/u.test(text);
 }
 
+/** Takes every `[ack]` outside code out of a message and says whether there was one. */
+export function takeAcks(text: string): { rest: string; acked: boolean } {
+  let acked = false;
+  const rest = replaceOutsideCode(text, /\[ack\]/gi, () => {
+    acked = true;
+    return "";
+  });
+  return { rest: acked ? rest.trim() : text, acked };
+}
+
 function replaceOutsideCode(text: string, marker: RegExp, replace: (groups: string[]) => string): string {
   let out = "";
   let last = 0;
   // Masking keeps every offset, so a match in the masked text is cut from the original.
   for (const found of maskCode(text).matchAll(marker)) {
     const end = found.index + found[0].length;
-    const original = new RegExp(marker.source).exec(text.slice(found.index, end));
+    const original = new RegExp(marker.source, marker.flags.replace("g", "")).exec(text.slice(found.index, end));
     out += text.slice(last, found.index) + replace([...(original ?? found)]);
     last = end;
   }

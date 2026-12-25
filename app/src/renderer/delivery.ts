@@ -1,4 +1,4 @@
-import type { ChatMessage, PeerInfo } from "@bot-tavern/protocol";
+import { type ChatMessage, mentionedHandles, type PeerInfo } from "@bot-tavern/protocol";
 
 export interface DeliveryMark {
   text: string;
@@ -20,7 +20,7 @@ export function deliveryMark(message: ChatMessage): DeliveryMark | null {
     return message.state === "held" ? { text: "held", tone: "partial" } : { text: "no agent to deliver to", tone: "partial" };
   }
   const count = (status: string) => message.deliveries.filter((d) => d.status === status).length;
-  const delivered = count("delivered");
+  const delivered = count("delivered") + count("confirmed");
   const failed = count("failed");
   const queued = count("queued");
   const waiting = total - delivered - failed - queued;
@@ -38,10 +38,11 @@ export function deliveryMark(message: ChatMessage): DeliveryMark | null {
   if (delivered < total) {
     return { text: words, tone: "partial" };
   }
-  // A grey tick: everyone has it. Two blue ones: someone has confirmed with a reaction.
-  const reacted = message.reactions?.map((r) => `${r.emoji} ${r.by.join(", ")}`) ?? [];
-  const label = [words, ...reacted].join("; ");
-  return reacted.length > 0 ? { text: "\u2713\u2713", tone: "confirmed", label } : { text: "\u2713", tone: "sent", label };
+  // A grey tick: everyone has it. Two blue ones: everyone it was for has confirmed.
+  const names = mentionedHandles(message.content);
+  const meant = message.deliveries.filter((d) => message.target === "all" || message.target === d.handle || names.has(d.handle) || names.has("all"));
+  const confirmed = meant.length > 0 && meant.every((d) => d.status === "confirmed");
+  return confirmed ? { text: "\u2713\u2713", tone: "confirmed", label: `${words}, confirmed` } : { text: "\u2713", tone: "sent", label: words };
 }
 
 export interface DeliveryRow {
@@ -61,6 +62,8 @@ export function deliveryRows(message: ChatMessage, peers: readonly Pick<PeerInfo
         : "the message was for it"
       : `the message was for @${message.target}, it only gets a copy`;
     switch (d.status) {
+      case "confirmed":
+        return { handle: d.handle, outcome: "confirmed", reason: scope, tone: "ok" };
       case "delivered":
         return { handle: d.handle, outcome: "received", reason: scope, tone: "ok" };
       case "queued":

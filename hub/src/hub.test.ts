@@ -554,3 +554,26 @@ describe("reactions", () => {
     expect(() => hub.react(message.id, "lol")).toThrow("single emoji");
   });
 });
+
+describe("receipts", () => {
+  const statuses = (id: string) => hub.journal.get(id)?.deliveries.map((d) => d.status);
+
+  it("confirms on [ack] without showing or delivering it", async () => {
+    const asked = await hub.onInbound(frame(10, "@beta build it"));
+    const sent = transport.sent.length;
+    const ack = await hub.onInbound(frame(11, "[ack]"));
+    expect(ack.state).toBe("receipt");
+    expect(transport.sent.length).toBe(sent);
+    expect(statuses(asked.id)).toEqual(["confirmed"]);
+    expect(hub.listMessages(ROOM).map((m) => m.id)).toEqual([asked.id]);
+  });
+
+  it("counts a reply as a receipt but not a bare reaction", async () => {
+    const asked = await hub.onInbound(frame(10, "@beta build it"));
+    await hub.onInbound(frame(11, "[react: \u{1F44D} @alpha]"));
+    expect(statuses(asked.id)).toEqual(["delivered"]);
+    const reply = await hub.onInbound(frame(11, "@alpha built [ack]"));
+    expect(reply.content).toBe("@alpha built");
+    expect(statuses(asked.id)).toEqual(["confirmed"]);
+  });
+});

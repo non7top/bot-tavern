@@ -17,11 +17,12 @@ import {
   type Room,
   type RulesInfo,
   type Sender,
+  takeAcks,
   USER_HANDLE,
 } from "@bot-tavern/protocol";
 import { Journal, type RoomState, Router, stripForgedHeader, type Transport } from "@bot-tavern/hub-core";
 import { FileRefused, keepFile, readKept, saveFile } from "./files.js";
-import { DEFAULT_RULES, FILE_RULE, PreludeTransport, REACT_RULE } from "./prelude.js";
+import { ACK_RULE, DEFAULT_RULES, FILE_RULE, PreludeTransport, REACT_RULE } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import type { CustomRoom } from "./rooms.js";
 import { type InboundFacts, procParent, type Resolution, resolveSender } from "./sender.js";
@@ -100,7 +101,7 @@ export class Hub {
       options.transport,
       (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? [],
       () => this.customRules ?? DEFAULT_RULES,
-      options.filesDir ? `${FILE_RULE}\n${REACT_RULE}` : REACT_RULE,
+      [ACK_RULE, REACT_RULE, ...(options.filesDir ? [FILE_RULE] : [])].join("\n"),
     );
     this.router = new Router(
       this.journal,
@@ -153,12 +154,12 @@ export class Hub {
       await this.refresh();
       resolution = resolveSender(frame, this.registry, this.options.selfPid, parentOf);
     }
-    const reacted = this.reacted(this.attached(frame.text, resolution) ?? stripForgedHeader(frame.text), resolution);
+    const marked = this.confirmed(this.reacted(this.attached(frame.text, resolution) ?? stripForgedHeader(frame.text), resolution), resolution);
     const message = await this.router.handle(resolution.room, {
       sender: resolution.sender,
       peerPid: frame.peerPid,
       text: frame.text,
-      ...reacted,
+      ...marked,
     });
     if (message.state === "quarantined" && resolution.sender.trust === "claimed" && resolution.room) {
       await this.noticeClaimedSender(resolution.room, resolution.sender.handle);
@@ -209,9 +210,9 @@ export class Hub {
   }
 
   /** Applies the reactions a verified agent wrote and takes their markers out of what gets routed. */
-  private reacted(content: string, { sender, room }: Resolution): { content: string; reactionOnly: boolean } {
+  private reacted(content: string, { sender, room }: Resolution): { content: string; silent?: "reaction" } {
     if (!room || sender.trust !== "verified") {
-      return { content, reactionOnly: false };
+      return { content };
     }
     let applied = 0;
     const rest = replaceReactionMarkers(content, (emoji, handle, marker) => {
@@ -225,9 +226,27 @@ export class Hub {
       return "";
     }).trim();
     if (applied === 0) {
-      return { content, reactionOnly: false };
+      return { content };
     }
-    return rest === "" ? { content, reactionOnly: true } : { content: rest, reactionOnly: false };
+    return rest === "" ? { content, silent: "reaction" } : { content: rest };
+  }
+
+  /** A receipt, or any reply, confirms what reached this agent; a bare reaction is an opinion and does not. */
+  private confirmed(marked: { content: string; silent?: "reaction" }, { sender, room }: Resolution): { content: string; silent?: "reaction" | "receipt" } {
+    if (marked.silent || !room || sender.trust !== "verified") {
+      return marked;
+    }
+    const { rest, acked } = takeAcks(marked.content);
+    for (const id of this.journal.confirm(room.id, sender.handle)) {
+      const message = this.journal.get(id);
+      if (message) {
+        this.emit({ name: "message_updated", params: { message } });
+      }
+    }
+    if (!acked) {
+      return marked;
+    }
+    return rest === "" ? { content: marked.content, silent: "receipt" } : { content: rest };
   }
 
   putFile(roomId: string, name: string, data: string): string {
