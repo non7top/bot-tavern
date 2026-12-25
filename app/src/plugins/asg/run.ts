@@ -45,7 +45,8 @@ export function asgArgs(request: AsgRequest): string[] {
       if (typeof request.sessionId !== "string" || !SESSION_ID.test(request.sessionId)) {
         throw new AsgError("invalid_request", "not a session id");
       }
-      return ["--robot", "context", request.sessionId, "--max-messages", "500", "--max-bytes", "2000000"];
+      // The default mainline policy stops at the first broken parent link, a few messages into a long session.
+      return ["--robot", "context", request.sessionId, "--policy", "full", "--max-messages", "20000", "--max-bytes", "16000000"];
     case "sessions": {
       const cursor = typeof request.cursor === "string" ? ["--cursor", request.cursor] : [];
       return ["--robot", "sessions", "--max-items", "50", ...cursor];

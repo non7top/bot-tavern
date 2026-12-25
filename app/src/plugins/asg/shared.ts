@@ -28,7 +28,7 @@ export interface SessionSummary {
 
 export interface ContextMessage {
   id: string;
-  payload: { role?: string; text?: string; timestamp?: string };
+  payload: { role?: string; text?: string; timestamp?: string; is_sidechain?: boolean };
 }
 
 export interface SessionContext {

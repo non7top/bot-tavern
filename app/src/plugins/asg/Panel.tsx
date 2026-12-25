@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { AsgReply, AsgRequest, SearchHit, SessionContext, SessionSummary } from "./shared.js";
 
+const scrollToHit = (element: HTMLElement | null) => element?.scrollIntoView({ block: "center" });
+
 export function AsgPanel() {
   const [query, setQuery] = useState("");
   const [searched, setSearched] = useState("");
@@ -8,7 +10,7 @@ export function AsgPanel() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [recent, setRecent] = useState<SessionSummary[]>([]);
   const [recentCursor, setRecentCursor] = useState<string | null>(null);
-  const [session, setSession] = useState<{ id: string; context: SessionContext } | null>(null);
+  const [session, setSession] = useState<{ context: SessionContext; hit: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const latest = useRef(0);
@@ -57,7 +59,8 @@ export function AsgPanel() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the panel opens
   useEffect(() => list(null), []);
 
-  const open = (id: string) => ask({ op: "context", sessionId: id }, (reply) => setSession({ id, context: reply.data as SessionContext }));
+  const open = (id: string, hit: string | null) =>
+    ask({ op: "context", sessionId: id }, (reply) => setSession({ context: reply.data as SessionContext, hit }));
 
   return (
     <section className="asg">
@@ -96,21 +99,28 @@ export function AsgPanel() {
               Back to results
             </button>
             {session.context.truncation?.truncated && <p className="hint">Only part of this session is shown.</p>}
-            {session.context.messages.map((message) => (
-              <article key={message.id} className="asg-item">
-                <small>
-                  {message.payload.role ?? "unknown"}
-                  {message.payload.timestamp ? ` - ${new Date(message.payload.timestamp).toLocaleString()}` : ""}
-                </small>
-                <div className="asg-text">{message.payload.text}</div>
-              </article>
-            ))}
+            {session.context.messages
+              .filter((message) => message.payload.text)
+              .map((message) => (
+                <article
+                  key={message.id}
+                  ref={message.id === session.hit ? scrollToHit : undefined}
+                  className={message.id === session.hit ? "asg-item asg-hit" : "asg-item"}
+                >
+                  <small>
+                    {message.payload.role ?? "unknown"}
+                    {message.payload.is_sidechain ? " (subagent)" : ""}
+                    {message.payload.timestamp ? ` - ${new Date(message.payload.timestamp).toLocaleString()}` : ""}
+                  </small>
+                  <div className="asg-text">{message.payload.text}</div>
+                </article>
+              ))}
           </>
         ) : (
           <>
             {hits === null &&
               recent.map((item) => (
-                <button type="button" key={item.id} className="asg-item" onClick={() => open(item.id)}>
+                <button type="button" key={item.id} className="asg-item" onClick={() => open(item.id, null)}>
                   <span className="asg-text">{item.title ?? item.id}</span>
                   <small>
                     {[
@@ -131,7 +141,7 @@ export function AsgPanel() {
             )}
             {hits?.length === 0 && <p className="hint">Nothing found for "{searched}".</p>}
             {hits?.map((hit) => (
-              <button type="button" key={hit.id} className="asg-item" disabled={!hit.session_id} onClick={() => hit.session_id && open(hit.session_id)}>
+              <button type="button" key={hit.id} className="asg-item" disabled={!hit.session_id} onClick={() => hit.session_id && open(hit.session_id, hit.id)}>
                 <span className="asg-text">{hit.text}</span>
                 {(hit.occurrences ?? 1) > 1 && <small>{hit.occurrences} matches in this session</small>}
               </button>
