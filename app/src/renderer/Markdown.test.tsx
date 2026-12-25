@@ -104,6 +104,13 @@ describe("MessageMarkdown", () => {
     expect(html).toContain('<a href="https://example.com/@beta" target="_blank" rel="noreferrer noopener">');
   });
 
+  it("keeps multiplication stars and single tildes as typed", () => {
+    for (const text of ["x=(125*700^2)/(250*600^2)=0.68", "add N*ea to Mx (giving 910). Adds N*ea.", "e*a и b*c", "~300 mm up to ~500 mm"]) {
+      expect(render(text)).toContain(text);
+    }
+    expect(render("an *italic* word and **bold**")).toContain("<em>italic</em> word and <strong>bold</strong>");
+  });
+
   it("neutralizes unsafe HTML, javascript links, and remote images", () => {
     const html = render("Text <script>alert(1)</script> [click](javascript:alert(1)) ![pic](https://example.com/x.png)");
     expect(html).not.toContain("<script>");

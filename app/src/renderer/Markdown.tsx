@@ -25,6 +25,7 @@ interface MdNode {
   type: string;
   value?: string;
   children?: MdNode[];
+  position?: { start: { offset?: number }; end: { offset?: number } };
   data?: {
     hName?: string;
     hProperties?: Record<string, unknown>;
@@ -99,6 +100,34 @@ function walkAlerts(node: MdNode): void {
 function remarkAlerts() {
   return (tree: MdNode) => {
     walkAlerts(tree);
+  };
+}
+
+const WORD = /[\p{L}\p{N}]/u;
+
+/** Keeps `a*b ... c*d` as typed: a single star against a letter or digit is multiplication or a symbol, not italics. */
+function walkStars(node: MdNode, source: string): void {
+  if (!node.children) {
+    return;
+  }
+  node.children = node.children.flatMap((child) => {
+    walkStars(child, source);
+    const start = child.position?.start.offset;
+    const end = child.position?.end.offset;
+    if (child.type !== "emphasis" || start === undefined || end === undefined || source[start] !== "*") {
+      return [child];
+    }
+    if (!WORD.test(source.charAt(start - 1)) && !WORD.test(source.charAt(end))) {
+      return [child];
+    }
+    const star = { type: "text", value: "*" };
+    return [star, ...(child.children ?? []), { ...star }];
+  });
+}
+
+function remarkLiteralStars() {
+  return (tree: MdNode, file: { value: unknown }) => {
+    walkStars(tree, String(file.value));
   };
 }
 
@@ -246,7 +275,7 @@ const components: Components = {
 export function MessageMarkdown({ content }: { content: string }) {
   return (
     <div className="md">
-      <Markdown remarkPlugins={[remarkGfm, remarkAlerts, remarkBreaks, remarkMentions]} components={components}>
+      <Markdown remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkLiteralStars, remarkAlerts, remarkBreaks, remarkMentions]} components={components}>
         {prepareMessageMarkdown(content)}
       </Markdown>
     </div>
