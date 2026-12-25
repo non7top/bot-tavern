@@ -9,7 +9,7 @@ export class RoomState {
 
   constructor(
     readonly id: string,
-    readonly title: string = id,
+    public title: string = id,
     maxAutoTurns = 6,
     readonly custom = false,
   ) {

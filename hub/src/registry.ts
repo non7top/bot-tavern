@@ -61,7 +61,7 @@ export class Registry {
   private readonly responders = new Map<string, string>();
   private readonly realpath: (p: string) => string;
   private roles: AgentRoles;
-  /** Invitations by target room: the user's own rooms, and directory rooms that have guests. */
+  /** By room id: the user's own rooms, and directory rooms that have guests or a given name. */
   private readonly custom = new Map<string, CustomRoom>();
   private readonly homes = new Map<string, string>();
 
@@ -84,6 +84,12 @@ export class Registry {
     const id = `${CUSTOM_PREFIX}${randomUUID()}`;
     this.custom.set(id, { id, title, members: [], closed: false });
     return this.addCustom(id, title);
+  }
+
+  rename(room: RoomState, title: string): void {
+    room.title = title;
+    const entry = this.custom.get(room.id) ?? { id: room.id, title, members: [], closed: false };
+    this.custom.set(room.id, { ...entry, title });
   }
 
   /** Takes effect at the next sync. */
@@ -186,7 +192,7 @@ export class Registry {
     const changes: RegistryChange[] = [];
     for (const roomId of groups.keys()) {
       if (!this.rooms.has(roomId)) {
-        this.rooms.set(roomId, new RoomState(roomId, path.basename(roomId) || roomId, this.options.maxAutoTurns));
+        this.rooms.set(roomId, new RoomState(roomId, this.custom.get(roomId)?.title ?? (path.basename(roomId) || roomId), this.options.maxAutoTurns));
       }
     }
     for (const [roomId, room] of this.rooms) {

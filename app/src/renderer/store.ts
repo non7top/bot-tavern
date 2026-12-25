@@ -214,6 +214,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
       dispatch({ type: "room", room });
       dispatch({ type: "select", roomId: room.id });
     },
+    renameRoom: (roomId: string, title: string) => roomCall("rename_room", { roomId, title }),
     invite: (roomId: string, sessionId: string) => roomCall("invite_peer", { roomId, sessionId }),
     removePeer: (roomId: string, handle: string) => roomCall("remove_peer", { roomId, handle }),
     closeRoom: (roomId: string) => call("close_room", { roomId }),

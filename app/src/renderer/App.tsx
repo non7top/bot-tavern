@@ -91,12 +91,54 @@ function NewRoom() {
   );
 }
 
+function RoomTitle({ room }: { room: Room }) {
+  const [title, setTitle] = useState<string | null>(null);
+  if (title === null) {
+    return (
+      <div className="room-name">
+        <h1>{room.title}</h1>
+        <button type="button" onClick={() => setTitle(room.title)}>
+          Rename
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="room-name"
+      onSubmit={(event) => {
+        event.preventDefault();
+        store.renameRoom(room.id, title).then(
+          () => setTitle(null),
+          () => undefined,
+        );
+      }}
+    >
+      <input
+        aria-label="Room name"
+        // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked for it
+        autoFocus
+        maxLength={MAX_ROOM_TITLE_LENGTH}
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => event.key === "Escape" && setTitle(null)}
+      />
+      <button type="submit" disabled={title.trim() === ""}>
+        Save
+      </button>
+      <button type="button" onClick={() => setTitle(null)}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
 function RoomHeader({ room, invitable, onMention }: { room: Room; invitable: Invitable[]; onMention(handle: string): void }) {
   const [max, setMax] = useState(String(room.maxAutoTurns));
   return (
     <header className="room-header">
       <div>
-        <h1>{room.title}</h1>
+        <RoomTitle room={room} />
         <div className="path">{room.custom ? "Custom room" : room.id}</div>
       </div>
       <div className="peers">

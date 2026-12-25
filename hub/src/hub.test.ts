@@ -448,6 +448,14 @@ describe("custom rooms", () => {
     expect(hub.listRooms().find((r) => r.id === "/work/other")?.peers[0]?.invited).toBe(false);
   });
 
+  it("renames custom and directory rooms", () => {
+    const room = hub.createRoom("design");
+    expect(hub.renameRoom(room.id, " review ").title).toBe("review");
+    expect(hub.renameRoom(ROOM, "frontend").title).toBe("frontend");
+    expect(() => hub.renameRoom(ROOM, "  ")).toThrow("room name");
+    expect(hub.listRooms().find((r) => r.id === ROOM)?.custom).toBe(false);
+  });
+
   it("keeps rooms and invitations across a restart", async () => {
     let saved: CustomRoom[] = [];
     const make = () =>
@@ -465,11 +473,15 @@ describe("custom rooms", () => {
     await first.refresh();
     const room = first.createRoom("design");
     await first.invitePeer(room.id, "id-12");
+    first.renameRoom(room.id, "review");
+    first.renameRoom(ROOM, "frontend");
     first.close();
 
     const second = make();
     await second.refresh();
     expect(second.listRooms().find((r) => r.id === room.id)?.peers.map((p) => p.handle)).toEqual(["gamma"]);
+    expect(second.listRooms().find((r) => r.id === room.id)?.title).toBe("review");
+    expect(second.listRooms().find((r) => r.id === ROOM)?.title).toBe("frontend");
     second.close();
   });
 });

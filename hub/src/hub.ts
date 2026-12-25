@@ -61,6 +61,14 @@ export interface InboundFrame extends InboundFacts {
 const user: Sender = { handle: USER_HANDLE, name: USER_HANDLE, sessionId: null, trust: "verified" };
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+function roomName(title: string): string {
+  const name = title.trim();
+  if (name === "" || name.length > MAX_ROOM_TITLE_LENGTH) {
+    throw new HubError(ERR_INVALID, `a room name needs 1 to ${MAX_ROOM_TITLE_LENGTH} characters`);
+  }
+  return name;
+}
+
 export class Hub {
   readonly journal: Journal;
   readonly registry: Registry;
@@ -163,11 +171,15 @@ export class Hub {
   }
 
   createRoom(title: string): Room {
-    const name = title.trim();
-    if (name === "" || name.length > MAX_ROOM_TITLE_LENGTH) {
-      throw new HubError(ERR_INVALID, `a room name needs 1 to ${MAX_ROOM_TITLE_LENGTH} characters`);
-    }
-    const room = this.registry.createRoom(name);
+    const room = this.registry.createRoom(roomName(title));
+    this.saveRooms();
+    this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
+    return room.snapshot();
+  }
+
+  renameRoom(roomId: string, title: string): Room {
+    const room = this.mustRoom(roomId);
+    this.registry.rename(room, roomName(title));
     this.saveRooms();
     this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
     return room.snapshot();

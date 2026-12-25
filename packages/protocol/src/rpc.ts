@@ -9,6 +9,8 @@ export interface CommandMap {
   list_messages: { params: { roomId: string; before?: number; limit?: number }; result: { messages: ChatMessage[] } };
   send_message: { params: { roomId: string; text: string }; result: { messageId: string } };
   create_room: { params: { title: string }; result: { room: Room } };
+  /** Any room; a directory room keeps the new name too. */
+  rename_room: { params: { roomId: string; title: string }; result: { room: Room } };
   /** Moves a live session into any room; a session is in one room at a time. */
   invite_peer: { params: { roomId: string; sessionId: string }; result: { room: Room } };
   /** Sends an invited member back to its directory's room. */
@@ -42,6 +44,7 @@ export const COMMAND_NAMES = [
   "list_messages",
   "send_message",
   "create_room",
+  "rename_room",
   "invite_peer",
   "remove_peer",
   "close_room",
