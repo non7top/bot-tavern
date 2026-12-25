@@ -1,4 +1,5 @@
 import {
+  mixedProjects,
   type AgentRoles,
   type ChatMessage,
   type EventMap,
@@ -372,9 +373,10 @@ export class Hub {
     }
     const room = this.registry.rooms.get(change.roomId);
     const { peer } = change;
+    const project = mixedProjects([peer, ...(room?.peers.values() ?? [])]) ? `, project ${peer.project}` : "";
     const line =
       change.kind === "joined"
-        ? `[Room update] @${peer.handle} joined the room (${peer.agent}${peer.rolePrompt ? `: ${peer.rolePrompt}` : ""}).`
+        ? `[Room update] @${peer.handle} joined the room (${peer.agent}${project}${peer.rolePrompt ? `: ${peer.rolePrompt}` : ""}).`
         : `[Room update] @${peer.handle} left the room.`;
     for (const other of room?.peers.values() ?? []) {
       if (other.sessionId !== peer.sessionId) {

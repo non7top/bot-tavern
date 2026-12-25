@@ -259,17 +259,19 @@ export class Registry {
     for (const session of sessions) {
       const handle = handles.get(session.key) as string;
       const prefs = this.prefsOf(session.key);
+      const home = this.homes.get(session.key) as string;
       const peer: PeerInfo = {
         handle,
         name: session.name,
         sessionId: session.key,
         pid: session.pid,
         cwd: session.cwd,
+        project: path.basename(home) || home,
         agent: session.agent,
         status: statusOf(session.status),
         muted: prefs.muted,
         rolePrompt: this.roleOf(session.key, session.agent),
-        invited: this.homes.get(session.key) !== room.id,
+        invited: home !== room.id,
       };
       next.set(handle, peer);
       const old = before.get(session.key);

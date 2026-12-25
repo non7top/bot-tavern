@@ -13,6 +13,7 @@ const peer: PeerInfo = {
   muted: false,
   rolePrompt: "  Review security.  ",
   invited: false,
+  project: "a",
 };
 
 describe("agentLook", () => {

@@ -27,6 +27,7 @@ const peer = (handle: string): PeerInfo => ({
   muted: false,
   rolePrompt: "",
   invited: false,
+  project: "a",
 });
 
 const agent = (handle: string): Sender => ({ handle, name: handle, sessionId: `session-${handle}`, trust: "verified" });

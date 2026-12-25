@@ -1,4 +1,4 @@
-import type { PeerInfo } from "@bot-tavern/protocol";
+import { mixedProjects, type PeerInfo } from "@bot-tavern/protocol";
 import type { Transport } from "@bot-tavern/hub-core";
 
 export const DEFAULT_RULES = [
@@ -20,10 +20,12 @@ interface Deferred {
 
 /** Who is in the room and what each one is for, so an agent can tell whether a question is its to answer. */
 export function formatRoster(self: PeerInfo, members: readonly PeerInfo[]): string {
+  const mixed = mixedProjects(members);
   const lines = members.map((member) => {
     const you = member.handle === self.handle ? " (you)" : "";
     const role = member.rolePrompt ? `: ${member.rolePrompt}` : "";
-    return `- @${member.handle}${you}, ${member.agent}${role}`;
+    const project = mixed ? `, project ${member.project}` : "";
+    return `- @${member.handle}${you}, ${member.agent}${project}${role}`;
   });
   return `Room members:\n${lines.join("\n")}`;
 }

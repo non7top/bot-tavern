@@ -1,7 +1,7 @@
 import type { Transport } from "@bot-tavern/hub-core";
 import type { PeerInfo } from "@bot-tavern/protocol";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES, PreludeTransport } from "./prelude.js";
+import { DEFAULT_RULES, formatRoster, PreludeTransport } from "./prelude.js";
 
 const peer = { handle: "alpha", name: "alpha", sessionId: "id-1", pid: 1, cwd: "/work/project", agent: "claude" } as PeerInfo;
 
@@ -75,6 +75,15 @@ describe("deferred messages", () => {
     expect(inner.sent).toHaveLength(1);
     expect(inner.sent[0]).toContain("m0");
     expect(inner.sent[0]).toContain("m49");
+  });
+});
+
+describe("roster", () => {
+  const member = (handle: string, project: string) => ({ ...peer, handle, project, rolePrompt: "" });
+
+  it("names projects only when the members work in different ones", () => {
+    expect(formatRoster(member("alpha", "web"), [member("alpha", "web"), member("beta", "web")])).not.toContain("project");
+    expect(formatRoster(member("alpha", "web"), [member("alpha", "web"), member("beta", "api")])).toContain("- @beta, claude, project api");
   });
 });
 
