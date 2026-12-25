@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0](https://github.com/non7top/bot-tavern/compare/v0.10.0...v0.11.0) (2026-12-25)
+
+
+### Features
+
+* **plugins:** session search plugin backed by agent-session-grep ([915b291](https://github.com/non7top/bot-tavern/commit/915b291f671cdba8842c80eca22a0767cf8b5b18))
+* **plugins:** session search with agent-session-grep ([21892d3](https://github.com/non7top/bot-tavern/commit/21892d36ae57f8dab5a0a14d469f3b0b99f423d3))
+
+
+### Bug Fixes
+
+* **app:** drop the room highlight while a plugin is open ([6218059](https://github.com/non7top/bot-tavern/commit/6218059ce98f5ebf882e6814cff07b8423e51dd5))
+* **app:** drop the room highlight while a plugin is open ([71c36cb](https://github.com/non7top/bot-tavern/commit/71c36cb3338a79984b44d227ec8d7624e1950090))
+
 ## [0.10.0](https://github.com/non7top/bot-tavern/compare/v0.9.0...v0.10.0) (2026-12-25)
 
 
