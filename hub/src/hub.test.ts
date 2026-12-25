@@ -126,6 +126,16 @@ describe("loop guard", () => {
     expect(transport.to("beta").some((t) => t.endsWith("@beta three"))).toBe(true);
   });
 
+  it("releases what was held when the user speaks, ahead of their message", async () => {
+    await hub.onInbound(frame(10, "@beta one"));
+    await hub.resumeRoom(ROOM, 0);
+    const held = await hub.onInbound(frame(10, "@beta held"));
+    await hub.sendUserMessage(ROOM, "carry on");
+    expect(hub.journal.get(held.id)?.state).toBe("routed");
+    const got = transport.to("beta");
+    expect(got.findIndex((t) => t.includes("@beta held"))).toBeLessThan(got.findIndex((t) => t.includes("carry on")));
+  });
+
   it("restores the budget when the user speaks", async () => {
     await hub.onInbound(frame(10, "@beta one"));
     await hub.onInbound(frame(11, "@alpha two"));
