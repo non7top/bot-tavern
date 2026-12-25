@@ -74,6 +74,19 @@ describe("routing", () => {
     expect(sentTo("gamma")[0]).toContain("not addressed to you");
   });
 
+  it("treats every agent mentioned anywhere as addressed, at the cost of a turn when the message is for the user", async () => {
+    await send(agent("alpha"), "@user done, @beta please check, not `@gamma`");
+    expect(sentTo("beta")).toEqual(["[From: alpha -> @user] @user done, @beta please check, not `@gamma`"]);
+    expect(sentTo("gamma")[0]).toContain("not addressed to you");
+    expect(room.remainingTurns).toBe(1);
+  });
+
+  it("does not let a message for the user call an agent once the turns are spent", async () => {
+    room.resume(0);
+    await send(agent("alpha"), "@user see @beta");
+    expect(sentTo("beta")[0]).toContain("not addressed to you");
+  });
+
   it("sends an untagged peer message to the whole room, with no one singled out", async () => {
     const message = await send(agent("alpha"), "the build is green");
     expect(message.target).toBe("all");

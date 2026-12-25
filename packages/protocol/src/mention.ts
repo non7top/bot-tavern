@@ -9,12 +9,17 @@ function maskCode(text: string): string {
   return text.replace(/```[\s\S]*?(?:```|$)/g, blank).replace(/`[^`\n]*`/g, blank);
 }
 
+/** Every handle mentioned outside code, lowercased. */
+export function mentionedHandles(text: string): Set<string> {
+  return new Set([...maskCode(text).matchAll(new RegExp(MENTION, "g"))].map((found) => (found[1] ?? "").toLowerCase()));
+}
+
 export interface Mention {
   target: string;
   explicit: boolean;
 }
 
-/** First @mention outside code. It only stresses who should answer: with none, the message is for the whole room. */
+/** First @mention outside code. It names the target shown; with none, the message is for the whole room. */
 export function parseMention(text: string): Mention {
   const found = MENTION.exec(maskCode(text));
   if (found?.[1]) {

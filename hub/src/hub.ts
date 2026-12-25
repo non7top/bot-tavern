@@ -174,6 +174,9 @@ export class Hub {
 
   async sendUserMessage(roomId: string, text: string): Promise<ChatMessage> {
     const room = this.mustRoom(roomId);
+    // The user speaking restores the budget, so what the guard was holding goes out first, in order.
+    room.noteUserMessage();
+    await this.releaseHeld(room, "held");
     return this.router.handle(room, { sender: user, peerPid: null, text });
   }
 
