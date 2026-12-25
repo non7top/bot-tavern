@@ -401,7 +401,7 @@ export function App() {
                 pageSize={PAGE}
                 onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)}
               />
-              {room && <Composer ref={composer} handles={room.peers.map((p) => p.handle)} onSend={(text) => store.send(room.id, text)} />}
+              {room && <Composer ref={composer} roomId={room.id} handles={room.peers.map((p) => p.handle)} onSend={(text) => store.send(room.id, text)} />}
             </>
           )}
           </>

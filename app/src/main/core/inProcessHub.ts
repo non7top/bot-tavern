@@ -16,7 +16,7 @@ export async function launchInProcessHub(platform: string = process.platform, ve
   const { HubServer, startDaemon } = await import("@bot-tavern/hub");
   const paths = inProcessPaths();
   fs.mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
-  const daemon = await startDaemon({ journalPath: paths.journalPath, stateDir: paths.stateDir, rolesPath: paths.rolesPath, customRoomsPath: paths.customRoomsPath, version });
+  const daemon = await startDaemon({ journalPath: paths.journalPath, stateDir: paths.stateDir, rolesPath: paths.rolesPath, customRoomsPath: paths.customRoomsPath, filesDir: paths.filesDir, version });
   const server = new HubServer(daemon.hub);
   try {
     await server.listen(paths.socketPath);

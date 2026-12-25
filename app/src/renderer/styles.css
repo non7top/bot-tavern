@@ -754,6 +754,7 @@ button.mark {
   position: relative;
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
@@ -913,4 +914,9 @@ button.mark {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.attach-note {
+  flex-basis: 100%;
+  margin: 0;
 }

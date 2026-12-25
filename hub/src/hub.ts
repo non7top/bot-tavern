@@ -17,6 +17,7 @@ import {
   USER_HANDLE,
 } from "@bot-tavern/protocol";
 import { Journal, type RoomState, Router, type Transport } from "@bot-tavern/hub-core";
+import { FileRefused, saveFile } from "./files.js";
 import { DEFAULT_RULES, PreludeTransport } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import type { CustomRoom } from "./rooms.js";
@@ -51,6 +52,8 @@ export interface HubOptions {
   saveAgentRoles?: (roles: AgentRoles) => void;
   customRooms?: CustomRoom[];
   saveCustomRooms?: (rooms: CustomRoom[]) => void;
+  /** Where dropped files are kept; without it the hub refuses them. */
+  filesDir?: string;
   /** A verified sender missing from the registry is usually a session that registered a moment ago. */
   resolveRetry?: { attempts: number; delayMs: number };
 }
@@ -169,6 +172,19 @@ export class Hub {
   async sendUserMessage(roomId: string, text: string): Promise<ChatMessage> {
     const room = this.mustRoom(roomId);
     return this.router.handle(room, { sender: user, peerPid: null, text });
+  }
+
+  putFile(roomId: string, name: string, data: string): string {
+    this.mustRoom(roomId);
+    const dir = this.options.filesDir;
+    if (!dir) {
+      throw new HubError(ERR_INVALID, "this hub does not keep files");
+    }
+    try {
+      return saveFile(dir, roomId, name, data);
+    } catch (error) {
+      throw error instanceof FileRefused ? new HubError(ERR_INVALID, error.message) : error;
+    }
   }
 
   createRoom(title: string): Room {
