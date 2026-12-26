@@ -4,16 +4,17 @@ import net from "node:net";
 import path from "node:path";
 import { LineSplitter } from "@bot-tavern/protocol";
 import { keyId, loadOrCreateKeyPair } from "@bot-tavern/secure";
+import { ChatPool } from "./chatPool.js";
 import { Core } from "./core.js";
 import { createDefaultHostRunner } from "./hostRunner.js";
 import { type CorePaths, resolveCorePaths } from "./paths.js";
 import { CoreServer } from "./server.js";
 import { CORE_VERSION } from "./version.js";
 
-const USAGE = `usage: bot-tavern-core <command> [--socket PATH] [--state-dir DIR]
+const USAGE = `usage: bot-tavern-core <command> [--socket PATH] [--state-dir DIR] [--chat-socket PATH] [--no-chat]
 
   run [--listen HOST:PORT]   start Core on the local socket; with --listen, also on an encrypted network port
-  stdio                      serve JSON-RPC directly over stdin/stdout
+  stdio | attach             bridge JSON-RPC on stdin/stdout (attaches to a running Core on the state dir, or starts one)
   version                    print Core's version and build
   id                         print the Core key id a client types to trust this server
   allow KEYID [NAME]         let the client with that key id connect to the network port (Core must run with --listen)
@@ -26,6 +27,8 @@ interface Parsed {
   positional: string[];
   paths: CorePaths;
   listen: { host: string; port: number } | null;
+  chatSocket?: string;
+  noChat: boolean;
 }
 
 function parseListen(raw: string): { host: string; port: number } {
@@ -46,10 +49,16 @@ function parse(argv: string[]): Parsed {
   const env = { ...process.env };
   const positional: string[] = [];
   let listen: Parsed["listen"] = null;
+  let chatSocket: string | undefined;
+  let noChat = false;
   for (let i = 0; i < rest.length; i++) {
     const option = rest[i] as string;
     if (!option.startsWith("--")) {
       positional.push(option);
+      continue;
+    }
+    if (option === "--no-chat") {
+      noChat = true;
       continue;
     }
     const value = rest[++i];
@@ -62,19 +71,51 @@ function parse(argv: string[]): Parsed {
       env.BOT_TAVERN_CORE_STATE_DIR = value;
     } else if (option === "--listen") {
       listen = parseListen(value);
+    } else if (option === "--chat-socket") {
+      chatSocket = value;
     } else {
       throw new Error(`unknown option ${option}`);
     }
   }
-  return { command, positional, paths: resolveCorePaths(env), listen };
+  return { command, positional, paths: resolveCorePaths(env), listen, chatSocket, noChat };
 }
 
-function createCore(paths: CorePaths): Core {
-  return new Core({
+function createCoreRuntime(paths: CorePaths, options: { chatSocket?: string; noChat: boolean }) {
+  const core = new Core({
     projectsPath: paths.projectsPath,
     pluginDataDir: paths.pluginDataDir,
     version: CORE_VERSION,
     hostRunner: createDefaultHostRunner({ targets: { local: { kind: "local" } } }),
+  });
+  let chatPool: ChatPool | null = null;
+  if (!options.noChat) {
+    const chatSock = options.chatSocket ?? process.env.BOT_TAVERN_SOCKET;
+    const endpoint = chatSock
+      ? { kind: "socket" as const, path: chatSock }
+      : { kind: "spawn" as const, command: "npx", args: ["--yes", "bot-tavern-hub", "attach"] };
+    chatPool = new ChatPool(core, {
+      roomProjectsPath: paths.roomProjectsPath,
+      onError: (machine, error) =>
+        console.error(`chat (${machine}) error: ${error instanceof Error ? error.message : String(error)}`),
+    });
+    void chatPool.add({ machine: "local", endpoint }).catch((error: unknown) => {
+      console.error(`chat connect failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
+  return { core, chatPool };
+}
+
+function tryConnectSocket(socketPath: string): Promise<net.Socket | null> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(socketPath);
+    socket.once("connect", () => resolve(socket));
+    socket.once("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ECONNREFUSED") {
+        resolve(null);
+      } else {
+        reject(error);
+      }
+    });
   });
 }
 
@@ -104,25 +145,26 @@ function adminCall(socketPath: string, method: string, params: unknown): Promise
   });
 }
 
-async function runDaemon(paths: CorePaths, listen: Parsed["listen"]): Promise<void> {
+async function runDaemon(paths: CorePaths, parsed: Parsed): Promise<void> {
   fs.mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
-  const core = createCore(paths);
+  const { core, chatPool } = createCoreRuntime(paths, parsed);
   const server = new CoreServer(core);
   try {
     await server.listenSocket(paths.socketPath);
-    if (listen) {
+    if (parsed.listen) {
       const netInfo = await server.listenNetwork({
-        ...listen,
+        ...parsed.listen,
         keyPath: paths.keyPath,
         clientsPath: paths.clientsPath,
         onUnknownClient: (id, name, address) =>
           console.error(`client ${id}${name ? ` (${name})` : ""} from ${address} wants to connect: run bot-tavern-core allow ${id}`),
       });
-      console.log(`core listening on ${listen.host}:${netInfo.port} (encrypted), key id ${netInfo.keyId}`);
+      console.log(`core listening on ${parsed.listen.host}:${netInfo.port} (encrypted), key id ${netInfo.keyId}`);
     } else {
       console.log("no network port: add --listen HOST:PORT to accept encrypted connections from other machines");
     }
   } catch (error) {
+    await chatPool?.stop();
     await server.close();
     throw error;
   }
@@ -135,25 +177,44 @@ async function runDaemon(paths: CorePaths, listen: Parsed["listen"]): Promise<vo
     process.once("SIGTERM", resolve);
   });
   fs.rmSync(pidPath, { force: true });
+  await chatPool?.stop();
   await server.close();
 }
 
-async function runStdio(paths: CorePaths): Promise<void> {
+async function runStdio(paths: CorePaths, parsed: Parsed): Promise<void> {
+  // Attach to an already-running Core on this state dir instead of starting a second Core over the same files.
+  const existing = await tryConnectSocket(paths.socketPath);
+  if (existing) {
+    process.stdout.once("error", () => existing.destroy());
+    process.stdin.pipe(existing);
+    existing.pipe(process.stdout, { end: false });
+    await new Promise<void>((resolve) => {
+      existing.once("close", resolve);
+      process.stdin.once("end", () => existing.end());
+    });
+    return;
+  }
+
   fs.mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
-  const core = createCore(paths);
+  const { core, chatPool } = createCoreRuntime(paths, parsed);
   const server = new CoreServer(core);
-  await new Promise<void>((resolve) => {
-    const detach = server.attachStreams(process.stdin, process.stdout, true);
-    const finish = () => {
-      detach();
-      resolve();
-    };
-    process.stdin.once("end", finish);
-    process.stdin.once("close", finish);
-    process.once("SIGINT", finish);
-    process.once("SIGTERM", finish);
-  });
-  await server.close();
+  await server.listenSocket(paths.socketPath);
+  try {
+    await new Promise<void>((resolve) => {
+      const detach = server.attachStreams(process.stdin, process.stdout, true);
+      const finish = () => {
+        detach();
+        resolve();
+      };
+      process.stdin.once("end", finish);
+      process.stdin.once("close", finish);
+      process.once("SIGINT", finish);
+      process.once("SIGTERM", finish);
+    });
+  } finally {
+    await chatPool?.stop();
+    await server.close();
+  }
 }
 
 const needKey = (positional: string[], command: string): string => {
@@ -170,11 +231,12 @@ async function main(): Promise<void> {
     console.log(`bot-tavern-core ${CORE_VERSION}`);
     return;
   }
-  const { command, positional, paths, listen } = parse(argv);
+  const parsed = parse(argv);
+  const { command, positional, paths } = parsed;
   if (command === "run") {
-    await runDaemon(paths, listen);
-  } else if (command === "stdio") {
-    await runStdio(paths);
+    await runDaemon(paths, parsed);
+  } else if (command === "stdio" || command === "attach") {
+    await runStdio(paths, parsed);
   } else if (command === "id") {
     console.log(keyId(loadOrCreateKeyPair(paths.keyPath).publicKey));
   } else if (command === "allow") {
