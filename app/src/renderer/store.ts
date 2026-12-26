@@ -1,6 +1,6 @@
-import type { ChatMessage, CommandName, Room } from "@bot-tavern/protocol";
+import type { ChatMessage, CommandMap, CommandName, EventMap, PluginDataEntry, Project, Room } from "@bot-tavern/protocol";
 import type { ConnectionStatus, TavernApi } from "../shared/ipc.js";
-import { type Action, type AppState, initialState, type QueuedMessage, reduce, UNASSIGNED } from "./state.js";
+import { type Action, type AppState, initialState, isChatConnected, type QueuedMessage, reduce, UNASSIGNED } from "./state.js";
 
 export type Store = ReturnType<typeof createStore>;
 
@@ -67,6 +67,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
   const patchEntry = (id: string, error: string | null) =>
     setOutbox(state.outbox.map((e) => (e.id === id ? { ...e, error } : e)));
 
+const OFFLINE_ERROR = /not connected|no chat integration connected|chat integration .+ is (connecting|disconnected|stopped)/;
   let flushing = false;
   /** Sends queued messages one at a time, in order. A refusal or an unconfirmed send stops that one for the user to decide. */
   const flushOutbox = async () => {
@@ -75,7 +76,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
     }
     flushing = true;
     try {
-      while (state.connection.state === "connected") {
+      while (isChatConnected(state)) {
         const entry = state.outbox.find((e) => e.error === null);
         if (!entry) {
           return;
@@ -84,7 +85,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
           await api.call("send_message", { roomId: entry.roomId, text: entry.text });
           setOutbox(state.outbox.filter((e) => e.id !== entry.id));
         } catch (error) {
-          if (/not connected/.test(errorText(error))) {
+          if (OFFLINE_ERROR.test(errorText(error))) {
             return;
           }
           patchEntry(entry.id, unconfirmed(error));
@@ -128,6 +129,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
   };
 
   let syncToken = 0;
+  let projectsSyncToken = 0;
   let sawStateEvent = false;
 
   const syncRooms = () => {
@@ -144,17 +146,37 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
       .catch(() => undefined);
   };
 
+  const syncProjects = () => {
+    const token = ++projectsSyncToken;
+    void api
+      .call("list_projects", {})
+      .then((result) => {
+        if (token !== projectsSyncToken || state.connection.state !== "connected") {
+          return;
+        }
+        const { projects } = result as { projects: Project[] };
+        dispatch({ type: "event", name: "projects_snapshot", params: { projects } });
+      })
+      .catch(() => undefined);
+  };
+
   const applyConnection = (status: ConnectionStatus) => {
     const wasConnected = state.connection.state === "connected";
     dispatch({ type: "connection", status });
     if (status.state !== "connected") {
       syncToken++;
+      projectsSyncToken++;
       return;
     }
     if (!wasConnected) {
-      syncRooms();
-      catchUp();
-      void flushOutbox();
+      if (state.capabilities.projects) {
+        syncProjects();
+      }
+      if (state.capabilities.chat) {
+        syncRooms();
+        catchUp();
+        void flushOutbox();
+      }
     }
   };
 
@@ -165,6 +187,21 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
   api.onEvent((name, params) => {
     if (name === "rooms_snapshot") {
       syncToken++;
+    } else if (name === "projects_snapshot") {
+      projectsSyncToken++;
+    } else if (name === "chat_state_changed") {
+      dispatch({ type: "event", name, params });
+      if ((params as EventMap["chat_state_changed"]).state === "connected") {
+        syncRooms();
+        catchUp();
+        void flushOutbox();
+      }
+      return;
+    } else if (name === "chat_resync") {
+      syncRooms();
+      catchUp();
+      void flushOutbox();
+      return;
     }
     dispatch({ type: "event", name, params });
   });
@@ -188,6 +225,42 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
       return () => listeners.delete(listener);
     },
     select: (roomId: string | null) => dispatch({ type: "select", roomId }),
+    selectProject: (projectId: string | null) => dispatch({ type: "select_project", projectId }),
+    call: <M extends CommandName>(method: M, params: CommandMap[M]["params"]) => call<CommandMap[M]["result"]>(method, params),
+    async addProject(path: string, title?: string) {
+      const { project } = await call<{ project: Project }>("add_project", title ? { path, title } : { path });
+      dispatch({ type: "project", project });
+      dispatch({ type: "select_project", projectId: project.id });
+      return project;
+    },
+    async renameProject(projectId: string, title: string) {
+      const { project } = await call<{ project: Project }>("rename_project", { projectId, title });
+      dispatch({ type: "project", project });
+      return project;
+    },
+    async removeProject(projectId: string) {
+      const { project } = await call<{ project: Project }>("remove_project", { projectId });
+      dispatch({ type: "project", project });
+      return project;
+    },
+    async loadPluginData(pluginId: string, projectId: string) {
+      const { entry } = await call<{ entry: PluginDataEntry | null }>("get_plugin_data", { pluginId, projectId });
+      if (entry) {
+        dispatch({ type: "plugin_data", entry });
+      }
+      return entry;
+    },
+    async savePluginData(pluginId: string, projectId: string, data: unknown, expectedRevision?: number) {
+      const revision = expectedRevision ?? state.pluginData[pluginId]?.[projectId]?.revision ?? 0;
+      const { entry } = await call<{ entry: PluginDataEntry }>("set_plugin_data", {
+        pluginId,
+        projectId,
+        data,
+        expectedRevision: revision,
+      });
+      dispatch({ type: "plugin_data", entry });
+      return entry;
+    },
     async loadHistory(roomId: string) {
       const { messages } = await call<{ messages: ChatMessage[] }>("list_messages", { roomId, limit: PAGE });
       dispatch({ type: "history", roomId, messages });
@@ -209,8 +282,8 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
       return flushOutbox();
     },
     discard: (id: string) => setOutbox(state.outbox.filter((e) => e.id !== id)),
-    async createRoom(title: string) {
-      const { room } = await call<{ room: Room }>("create_room", { title });
+    async createRoom(title: string, projectId?: string) {
+      const { room } = await call<{ room: Room }>("create_room", projectId ? { title, projectId } : { title });
       dispatch({ type: "room", room });
       dispatch({ type: "select", roomId: room.id });
     },

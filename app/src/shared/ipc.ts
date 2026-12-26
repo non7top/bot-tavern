@@ -1,5 +1,5 @@
 import type { ConnectionState } from "@bot-tavern/client";
-import type { CommandName, EventName } from "@bot-tavern/protocol";
+import type { CommandName, EventName, ServerCapabilities } from "@bot-tavern/protocol";
 import type { Prefs } from "./prefs.js";
 import type { AppKey, Settings, TrustInput } from "./settings.js";
 
@@ -29,6 +29,7 @@ export interface ConnectionStatus {
   detail?: string;
   /** The connected hub's version and build, when it reports one. */
   hubVersion?: string;
+  capabilities?: ServerCapabilities;
 }
 
 export interface AppInfo {

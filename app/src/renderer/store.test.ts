@@ -1,8 +1,18 @@
-import type { ChatMessage, EventName, Room } from "@bot-tavern/protocol";
+import type { ChatMessage, EventName, PluginDataEntry, Project, Room, ServerCapabilities } from "@bot-tavern/protocol";
 import { describe, expect, it, vi } from "vitest";
 import type { ConnectionStatus, TavernApi } from "../shared/ipc.js";
 import { DEFAULT_PREFS } from "../shared/prefs.js";
 import { createStore, OUTBOX_KEY } from "./store.js";
+
+const project = (id: string, over: Partial<Project> = {}): Project => ({
+  id,
+  title: id,
+  path: `/${id}`,
+  machine: "local",
+  archived: false,
+  createdAt: 0,
+  ...over,
+});
 
 const room = (id: string): Room => ({
   id,
@@ -227,5 +237,156 @@ describe("catch-up after a reconnect", () => {
     await flush();
     expect(store.getState().messages["/a"]?.map((m) => m.id)).toEqual(["m1", "m2"]);
     expect(store.getState().unread["/a"]).toBe(2);
+  });
+});
+
+describe("projects, pluginData, and chat_resync", () => {
+  const coreCaps: ServerCapabilities = { projects: true, pluginData: true, chat: true, hostRunner: false, launcher: false };
+
+  it("syncs list_projects on connect when supported and ignores stale responses", async () => {
+    let resolveProjects!: (value: { projects: Project[] }) => void;
+    const { api, emitEvent } = fakeApi({ state: "connected", capabilities: coreCaps });
+    api.call = vi.fn((method: string) => {
+      if (method === "list_projects") {
+        return new Promise((resolve) => {
+          resolveProjects = resolve;
+        });
+      }
+      return Promise.resolve({ rooms: [] });
+    });
+    const store = createStore(api);
+    await flush();
+    emitEvent("projects_snapshot", { projects: [project("fresh")] });
+    resolveProjects({ projects: [project("stale")] });
+    await flush();
+    expect(store.getState().projects.map((p) => p.id)).toEqual(["fresh"]);
+  });
+
+  it("resyncs rooms and catches up messages on chat_resync", async () => {
+    const { api, call, emitEvent } = fakeApi({ state: "connected", capabilities: coreCaps }, [room("/a")]);
+    api.call = vi.fn(async (method: string, params: unknown) => {
+      call(method, params);
+      if (method === "list_projects") {
+        return { projects: [] };
+      }
+      if (method === "list_messages") {
+        return { messages: [chat("m1", "/a", 1), chat("m2", "/a", 2)] };
+      }
+      return { rooms: [room("/a")] };
+    }) as TavernApi["call"];
+
+    const store = createStore(api);
+    await flush();
+    emitEvent("message_created", { message: chat("m1", "/a", 1) });
+    emitEvent("chat_resync", { machine: "wsl" });
+    await flush();
+
+    expect(call).toHaveBeenCalledWith("list_rooms", {});
+    expect(store.getState().messages["/a"]?.map((m) => m.id)).toEqual(["m1", "m2"]);
+  });
+
+  it("adds, renames, removes projects and tracks pluginData CAS revisions", async () => {
+    const { api } = fakeApi({ state: "connected", capabilities: coreCaps });
+    let savedRevision = 0;
+    api.call = vi.fn(async (method: string, params: unknown) => {
+      if (method === "add_project") {
+        const p = params as { path: string; title?: string };
+        return { project: project("p1", { path: p.path, title: p.title ?? "p1" }) };
+      }
+      if (method === "rename_project") {
+        const p = params as { projectId: string; title: string };
+        return { project: project(p.projectId, { title: p.title }) };
+      }
+      if (method === "remove_project") {
+        const p = params as { projectId: string };
+        return { project: project(p.projectId, { archived: true }) };
+      }
+      if (method === "get_plugin_data") {
+        const p = params as { pluginId: string; projectId: string };
+        const entry: PluginDataEntry = { pluginId: p.pluginId, projectId: p.projectId, revision: 1, data: { v: 1 }, updatedAt: 10 };
+        return { entry };
+      }
+      if (method === "set_plugin_data") {
+        const p = params as { pluginId: string; projectId: string; data: unknown; expectedRevision: number };
+        savedRevision = p.expectedRevision;
+        const entry: PluginDataEntry = {
+          pluginId: p.pluginId,
+          projectId: p.projectId,
+          revision: p.expectedRevision + 1,
+          data: p.data,
+          updatedAt: 20,
+        };
+        return { entry };
+      }
+      if (method === "list_projects") {
+        return { projects: [] };
+      }
+      return { rooms: [] };
+    }) as TavernApi["call"];
+
+    const store = createStore(api);
+    await flush();
+
+    await store.addProject("/work/app", "App");
+    expect(store.getState().selectedProjectId).toBe("p1");
+    await store.renameProject("p1", "Renamed");
+    expect(store.getState().projects[0]?.title).toBe("Renamed");
+
+    await store.loadPluginData("kanban", "p1");
+    expect(store.getState().pluginData.kanban?.p1?.revision).toBe(1);
+    await store.savePluginData("kanban", "p1", { v: 2 });
+    expect(savedRevision).toBe(1);
+    expect(store.getState().pluginData.kanban?.p1).toMatchObject({ revision: 2, data: { v: 2 } });
+
+    await store.removeProject("p1");
+    expect(store.getState().projects).toEqual([]);
+    expect(store.getState().selectedProjectId).toBeNull();
+  });
+
+  it("keeps outbox queued on Core chat-link unavailability and flushes when chat connects or resyncs", async () => {
+    const { api, call, emitEvent } = fakeApi({ state: "connected", capabilities: coreCaps }, [room("/a")]);
+    let failMode: "none" | "unavail" | "connecting" = "none";
+    api.call = vi.fn(async (method: string, params: unknown) => {
+      call(method, params);
+      if (method === "send_message") {
+        if (failMode === "unavail") {
+          throw new Error("Error invoking remote method 'hub:call': Error: no chat integration connected");
+        }
+        if (failMode === "connecting") {
+          throw new Error("Error invoking remote method 'hub:call': Error: chat integration local is connecting");
+        }
+      }
+      if (method === "list_projects") {
+        return { projects: [] };
+      }
+      if (method === "list_messages") {
+        return { messages: [] };
+      }
+      return { rooms: [room("/a")] };
+    }) as TavernApi["call"];
+
+    const store = createStore(api);
+    await flush();
+
+    // Downstream hub still connecting -> message stays queued without error, not marked failed.
+    emitEvent("chat_state_changed", { machine: "local", state: "connecting" });
+    await store.send("/a", "queued while connecting");
+    expect(store.getState().outbox).toMatchObject([{ text: "queued while connecting", error: null }]);
+
+    // Even if a transient call leaks through before chat_state_changed lands, offline Core errors stay queued.
+    emitEvent("chat_state_changed", { machine: "local", state: "connected" });
+    await flush();
+    expect(sends(call)).toEqual(["queued while connecting"]);
+    expect(store.getState().outbox).toEqual([]);
+
+    failMode = "connecting";
+    await store.send("/a", "race while dropping");
+    expect(store.getState().outbox).toMatchObject([{ text: "race while dropping", error: null }]);
+
+    failMode = "none";
+    emitEvent("chat_resync", { machine: "local" });
+    await flush();
+    expect(sends(call)).toEqual(["queued while connecting", "race while dropping", "race while dropping"]);
+    expect(store.getState().outbox).toEqual([]);
   });
 });
