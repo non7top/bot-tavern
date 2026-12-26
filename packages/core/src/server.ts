@@ -63,6 +63,7 @@ export class CoreServer {
   private networkKeys: AllowedKeys | null = null;
   private readonly sockets = new Set<net.Socket>();
   private readonly peers = new Set<Peer>();
+  private readonly idleWaiters = new Set<() => void>();
   private unsubscribe: (() => void) | null = null;
   private admin: AdminHandlers = {};
   networkPort = 0;
@@ -193,13 +194,36 @@ export class CoreServer {
     }
     return {
       onLine: (line) => void this.handleLine(peer, line),
-      onClose: () => void this.peers.delete(peer),
+      onClose: () => {
+        if (!this.peers.delete(peer) || this.peers.size > 0) {
+          return;
+        }
+        this.notifyIdle();
+      },
     };
+  }
+
+  /** Resolves once no connected or attached peers remain on this server. */
+  async waitIdle(): Promise<void> {
+    if (this.peers.size === 0) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      this.idleWaiters.add(resolve);
+    });
+  }
+
+  private notifyIdle(): void {
+    for (const resolve of this.idleWaiters) {
+      resolve();
+    }
+    this.idleWaiters.clear();
   }
 
   async close(): Promise<void> {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.notifyIdle();
     for (const socket of this.sockets) {
       socket.destroy();
     }

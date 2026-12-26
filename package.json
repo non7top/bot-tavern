@@ -15,6 +15,7 @@
   "scripts": {
     "build": "npm run build -w @bot-tavern/protocol && npm run build -w @bot-tavern/secure && npm run build -w @bot-tavern/hub-core && npm run build -w @bot-tavern/hub && npm run build -w @bot-tavern/client && npm run build -w @bot-tavern/core && npm run build -w @bot-tavern/app",
     "pack:hub": "npm run build && node scripts/pack-hub.mjs",
+    "pack:core": "npm run build && node scripts/pack-core.mjs",
     "pack:app": "npm run build && npm run dist:win -w @bot-tavern/app --",
     "lint": "biome lint .",
     "typecheck": "npm run build && npm run typecheck --workspaces --if-present",

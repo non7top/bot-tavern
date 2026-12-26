@@ -90,6 +90,12 @@ jobs:
       - name: Run the packed hub through npx
         run: make smoke-hub VERSION="$VERSION"
 
+      - name: Pack Core for npx
+        run: make pack-core VERSION="$VERSION"
+
+      - name: Run the packed Core through npx
+        run: make smoke-core VERSION="$VERSION"
+
       - name: Build the Windows installer and portable exe
         env:
           PROVENANCE_REPO: ${{ github.repository }}
@@ -100,6 +106,7 @@ jobs:
         run: |
           mkdir -p release
           cp "pack/bot-tavern-hub-$VERSION.tgz" \
+             "pack/bot-tavern-core-$VERSION.tgz" \
              "app/release/bot-tavern-$VERSION-setup.exe" \
              "app/release/bot-tavern-$VERSION-portable.exe" release/
           cd release
@@ -152,7 +159,7 @@ jobs:
         if: env.PUBLISH == 'true'
         run: npm install -g npm@^11.5.1
 
-      - name: Publish the hub to npm
+      - name: Publish the hub and Core to npm
         if: env.PUBLISH == 'true'
         run: |
           if npm view "bot-tavern-hub@$VERSION" version > /dev/null 2>&1; then
@@ -160,4 +167,9 @@ jobs:
           else
             # The leading ./ is required: npm reads a bare release/x.tgz as a GitHub owner/repo.
             npm publish "./release/bot-tavern-hub-$VERSION.tgz" --provenance --access public
+          fi
+          if npm view "bot-tavern-core@$VERSION" version > /dev/null 2>&1; then
+            echo "bot-tavern-core@$VERSION is already on npm; not publishing it again"
+          else
+            npm publish "./release/bot-tavern-core-$VERSION.tgz" --provenance --access public
           fi
