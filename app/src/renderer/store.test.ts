@@ -342,4 +342,51 @@ describe("projects, pluginData, and chat_resync", () => {
     expect(store.getState().projects).toEqual([]);
     expect(store.getState().selectedProjectId).toBeNull();
   });
+
+  it("keeps outbox queued on Core chat-link unavailability and flushes when chat connects or resyncs", async () => {
+    const { api, call, emitEvent } = fakeApi({ state: "connected", capabilities: coreCaps }, [room("/a")]);
+    let failMode: "none" | "unavail" | "connecting" = "none";
+    api.call = vi.fn(async (method: string, params: unknown) => {
+      call(method, params);
+      if (method === "send_message") {
+        if (failMode === "unavail") {
+          throw new Error("Error invoking remote method 'hub:call': Error: no chat integration connected");
+        }
+        if (failMode === "connecting") {
+          throw new Error("Error invoking remote method 'hub:call': Error: chat integration local is connecting");
+        }
+      }
+      if (method === "list_projects") {
+        return { projects: [] };
+      }
+      if (method === "list_messages") {
+        return { messages: [] };
+      }
+      return { rooms: [room("/a")] };
+    }) as TavernApi["call"];
+
+    const store = createStore(api);
+    await flush();
+
+    // Downstream hub still connecting -> message stays queued without error, not marked failed.
+    emitEvent("chat_state_changed", { machine: "local", state: "connecting" });
+    await store.send("/a", "queued while connecting");
+    expect(store.getState().outbox).toMatchObject([{ text: "queued while connecting", error: null }]);
+
+    // Even if a transient call leaks through before chat_state_changed lands, offline Core errors stay queued.
+    emitEvent("chat_state_changed", { machine: "local", state: "connected" });
+    await flush();
+    expect(sends(call)).toEqual(["queued while connecting"]);
+    expect(store.getState().outbox).toEqual([]);
+
+    failMode = "connecting";
+    await store.send("/a", "race while dropping");
+    expect(store.getState().outbox).toMatchObject([{ text: "race while dropping", error: null }]);
+
+    failMode = "none";
+    emitEvent("chat_resync", { machine: "local" });
+    await flush();
+    expect(sends(call)).toEqual(["queued while connecting", "race while dropping", "race while dropping"]);
+    expect(store.getState().outbox).toEqual([]);
+  });
 });

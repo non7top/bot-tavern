@@ -1,6 +1,6 @@
 import type { ChatMessage, PluginDataEntry, Project, Room, ServerCapabilities } from "@bot-tavern/protocol";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CAPABILITIES, initialState, reduce, totalUnread, UNASSIGNED } from "./state.js";
+import { DEFAULT_CAPABILITIES, initialState, isChatConnected, reduce, totalUnread, UNASSIGNED } from "./state.js";
 
 const project = (id: string, over: Partial<Project> = {}): Project => ({
   id,
@@ -206,5 +206,28 @@ describe("projects, pluginData, and capabilities", () => {
 
     state = reduce(state, { type: "capabilities", capabilities: caps });
     expect(state.capabilities).toEqual(caps);
+  });
+
+  it("tracks downstream chat link states and clears them on disconnect", () => {
+    let state = reduce(initialState, { type: "connection", status: { state: "connected", capabilities: caps } });
+    expect(isChatConnected(state)).toBe(true);
+
+    state = reduce(state, {
+      type: "event",
+      name: "chat_state_changed",
+      params: { machine: "wsl", state: "connecting", detail: "starting" },
+    });
+    expect(isChatConnected(state)).toBe(false);
+
+    state = reduce(state, {
+      type: "event",
+      name: "chat_state_changed",
+      params: { machine: "wsl", state: "connected" },
+    });
+    expect(isChatConnected(state)).toBe(true);
+
+    state = reduce(state, { type: "connection", status: { state: "disconnected" } });
+    expect(state.chatStates).toEqual({});
+    expect(isChatConnected(state)).toBe(false);
   });
 });

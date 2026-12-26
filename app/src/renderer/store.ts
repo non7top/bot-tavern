@@ -1,6 +1,6 @@
-import type { ChatMessage, CommandMap, CommandName, PluginDataEntry, Project, Room } from "@bot-tavern/protocol";
+import type { ChatMessage, CommandMap, CommandName, EventMap, PluginDataEntry, Project, Room } from "@bot-tavern/protocol";
 import type { ConnectionStatus, TavernApi } from "../shared/ipc.js";
-import { type Action, type AppState, initialState, type QueuedMessage, reduce, UNASSIGNED } from "./state.js";
+import { type Action, type AppState, initialState, isChatConnected, type QueuedMessage, reduce, UNASSIGNED } from "./state.js";
 
 export type Store = ReturnType<typeof createStore>;
 
@@ -67,6 +67,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
   const patchEntry = (id: string, error: string | null) =>
     setOutbox(state.outbox.map((e) => (e.id === id ? { ...e, error } : e)));
 
+const OFFLINE_ERROR = /not connected|no chat integration connected|chat integration .+ is (connecting|disconnected|stopped)/;
   let flushing = false;
   /** Sends queued messages one at a time, in order. A refusal or an unconfirmed send stops that one for the user to decide. */
   const flushOutbox = async () => {
@@ -75,7 +76,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
     }
     flushing = true;
     try {
-      while (state.connection.state === "connected") {
+      while (isChatConnected(state)) {
         const entry = state.outbox.find((e) => e.error === null);
         if (!entry) {
           return;
@@ -84,7 +85,7 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
           await api.call("send_message", { roomId: entry.roomId, text: entry.text });
           setOutbox(state.outbox.filter((e) => e.id !== entry.id));
         } catch (error) {
-          if (/not connected/.test(errorText(error))) {
+          if (OFFLINE_ERROR.test(errorText(error))) {
             return;
           }
           patchEntry(entry.id, unconfirmed(error));
@@ -188,9 +189,18 @@ export function createStore(api: TavernApi, storage?: OutboxStorage) {
       syncToken++;
     } else if (name === "projects_snapshot") {
       projectsSyncToken++;
+    } else if (name === "chat_state_changed") {
+      dispatch({ type: "event", name, params });
+      if ((params as EventMap["chat_state_changed"]).state === "connected") {
+        syncRooms();
+        catchUp();
+        void flushOutbox();
+      }
+      return;
     } else if (name === "chat_resync") {
       syncRooms();
       catchUp();
+      void flushOutbox();
       return;
     }
     dispatch({ type: "event", name, params });

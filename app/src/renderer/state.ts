@@ -30,9 +30,12 @@ export const DEFAULT_CAPABILITIES: ServerCapabilities = {
   launcher: false,
 };
 
+export type ChatLinkState = EventMap["chat_state_changed"];
+
 export interface AppState {
   connection: ConnectionStatus;
   capabilities: ServerCapabilities;
+  chatStates: Record<string, ChatLinkState>;
   projects: Project[];
   selectedProjectId: string | null;
   rooms: Room[];
@@ -48,6 +51,7 @@ export interface AppState {
 export const initialState: AppState = {
   connection: { state: "disconnected" },
   capabilities: DEFAULT_CAPABILITIES,
+  chatStates: {},
   projects: [],
   selectedProjectId: null,
   rooms: [],
@@ -152,6 +156,14 @@ function withPluginData(
   };
 }
 
+export function isChatConnected(state: AppState): boolean {
+  if (state.connection.state !== "connected") {
+    return false;
+  }
+  const entries = Object.values(state.chatStates);
+  return entries.length === 0 ? state.capabilities.chat : entries.some((entry) => entry.state === "connected");
+}
+
 function capabilitiesForConnection(current: ServerCapabilities, status: ConnectionStatus): ServerCapabilities {
   if (status.capabilities) {
     return status.capabilities;
@@ -179,6 +191,13 @@ function applyEvent(state: AppState, name: EventName, params: unknown): AppState
     case "plugin_data_updated": {
       const { entry } = params as EventMap["plugin_data_updated"];
       return { ...state, pluginData: withPluginData(state.pluginData, entry) };
+    }
+    case "chat_state_changed": {
+      const entry = params as EventMap["chat_state_changed"];
+      return {
+        ...state,
+        chatStates: { ...state.chatStates, [entry.machine]: entry },
+      };
     }
     case "rooms_snapshot": {
       const { rooms } = params as EventMap["rooms_snapshot"];
@@ -226,6 +245,7 @@ export function reduce(state: AppState, action: Action): AppState {
         ...state,
         connection: action.status,
         capabilities: capabilitiesForConnection(state.capabilities, action.status),
+        chatStates: action.status.state === "disconnected" ? {} : state.chatStates,
       };
     case "capabilities":
       return { ...state, capabilities: action.capabilities };
