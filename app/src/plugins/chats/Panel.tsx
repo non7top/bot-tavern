@@ -1,6 +1,6 @@
 import { createContext, useContext, useRef } from "react";
 import type { AppState } from "../../renderer/state.js";
-import { UNASSIGNED } from "../../renderer/state.js";
+import { isChatConnected, UNASSIGNED } from "../../renderer/state.js";
 import { PAGE, type Store } from "../../renderer/store.js";
 import type { PluginPanelProps } from "../index.js";
 import { Composer, type ComposerHandle } from "./Composer.js";
@@ -25,7 +25,7 @@ export function ChatsPanel({ context }: PluginPanelProps) {
   }
 
   const { state, store } = bridge;
-  const connected = state.connection.state === "connected";
+  const connected = isChatConnected(state);
   const selected = state.selected;
   const mention = (handle: string) => composer.current?.mention(handle);
 
@@ -56,11 +56,14 @@ export function ChatsPanel({ context }: PluginPanelProps) {
   const room = availableRooms.find((r) => r.id === selected) ?? (context?.project ? (availableRooms[0] ?? null) : null);
 
   if (!room) {
-    const text = !connected
-      ? "Not connected to Core."
-      : context?.project
-        ? `No active room for ${context.project.title} yet. Start an agent in ${context.project.path} or create a room.`
-        : "Start an agent in a project directory to open a room.";
+    const text =
+      state.connection.state !== "connected"
+        ? "Not connected to Core."
+        : !connected
+          ? "Waiting for chat connection."
+          : context?.project
+            ? `No active room for ${context.project.title} yet. Start an agent in ${context.project.path} or create a room.`
+            : "Start an agent in a project directory to open a room.";
     return <div className="placeholder">{text}</div>;
   }
 

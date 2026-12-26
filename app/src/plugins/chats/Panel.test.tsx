@@ -93,6 +93,7 @@ describe("ChatsPanel", () => {
     const state = {
       ...initialState,
       connection: { state: "connected" as const },
+      capabilities: { ...DEFAULT_CAPABILITIES, projects: true, chat: true },
       projects: [project, emptyProj],
       selectedProjectId: "p2",
       rooms: [room],
@@ -113,5 +114,34 @@ describe("ChatsPanel", () => {
     );
     expect(html).toContain("Empty Proj");
     expect(html).not.toContain("<h1>p1</h1>");
+  });
+
+  it("shows queued outbox as waiting when Core is up but downstream chat link is offline", () => {
+    const state = {
+      ...initialState,
+      connection: { state: "connected" as const },
+      capabilities: { ...DEFAULT_CAPABILITIES, projects: true, chat: true },
+      chatStates: { local: { machine: "local", state: "connecting" as const } },
+      projects: [project],
+      selectedProjectId: "p1",
+      rooms: [room],
+      selected: "/work/p1",
+      outbox: [{ id: "q1", roomId: "/work/p1", text: "queued msg", createdAt: 10, error: null }],
+    };
+    const store = { getState: () => state } as unknown as Store;
+    const context = createPluginContext({
+      plugin: { id: "chats", scope: "project" },
+      store,
+      invokeHost: async () => ({}),
+      openPlugin: () => undefined,
+    });
+
+    const html = renderToStaticMarkup(
+      <ChatsBridgeProvider value={{ state, store }}>
+        <ChatsPanel context={context} />
+      </ChatsBridgeProvider>,
+    );
+    expect(html).toContain("queued msg");
+    expect(html).toContain("queued, sends when the hub is back");
   });
 });

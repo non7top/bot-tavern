@@ -1,7 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { aboutLines, windowTitle } from "./about.js";
+import { aboutLines, connectionView, windowTitle } from "./about.js";
 
 const info = { version: "0.4.0", build: "abc12345", electron: "45.8.2" };
+
+describe("connectionView", () => {
+  it("surfaces downstream hub state and detail even while Core is connected", () => {
+    expect(connectionView({ connection: { state: "disconnected", detail: "no core" }, chatStates: {} })).toEqual({
+      tone: "disconnected",
+      label: "disconnected",
+      detail: "no core",
+    });
+    expect(
+      connectionView({
+        connection: { state: "connected" },
+        chatStates: { wsl: { machine: "wsl", state: "disconnected", detail: "ssh exited" } },
+      }),
+    ).toEqual({
+      tone: "disconnected",
+      label: "hub disconnected",
+      detail: "ssh exited",
+    });
+    expect(
+      connectionView({
+        connection: { state: "connected" },
+        chatStates: { wsl: { machine: "wsl", state: "connected" } },
+      }),
+    ).toEqual({ tone: "connected", label: "connected", detail: undefined });
+  });
+});
 
 describe("aboutLines", () => {
   it("shows the app build and the connected hub's version", () => {

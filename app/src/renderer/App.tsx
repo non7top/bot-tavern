@@ -7,10 +7,10 @@ import { createPluginContext, loadEnabled, PLUGINS, saveEnabled } from "../plugi
 import { PluginsDialog } from "../plugins/PluginsDialog.js";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
-import { aboutLines, windowTitle } from "./about.js";
+import { aboutLines, connectionView, windowTitle } from "./about.js";
 import { RulesDialog } from "./Rules.js";
 import { SettingsDialog } from "./Settings.js";
-import { totalUnread, UNASSIGNED } from "./state.js";
+import { isChatConnected, totalUnread, UNASSIGNED } from "./state.js";
 import { createStore } from "./store.js";
 
 const store = createStore(window.tavern, window.localStorage);
@@ -238,6 +238,8 @@ export function App() {
   }, []);
 
   const connected = state.connection.state === "connected";
+  const chatReady = isChatConnected(state);
+  const connView = connectionView(state);
   const about = aboutLines(info, state.connection.hubVersion, connected);
   const unreadTotal = totalUnread(state.unread);
   const selected = state.selected;
@@ -254,13 +256,13 @@ export function App() {
     }
   }, [info, unreadTotal]);
 
-  // Not keyed on `connected`: the store's catch-up reloads the rooms after a reconnect and counts what was missed as unread.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: loads when the room changes only
+  // Load initial history once chat becomes ready or when switching to an unloaded room.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: skips reloading already-populated rooms so catchUp handles reconnects
   useEffect(() => {
-    if (connected && selected && selected !== UNASSIGNED) {
+    if (chatReady && selected && selected !== UNASSIGNED && !(selected in state.messages)) {
       store.loadHistory(selected).catch(() => undefined);
     }
-  }, [selected]);
+  }, [chatReady, selected]);
 
   const standaloneCustom = state.rooms.filter((r) => r.custom && !r.projectId);
   const standaloneWithAgents = state.rooms.filter((r) => !r.custom && !r.projectId && r.peers.length > 0);
@@ -474,13 +476,13 @@ export function App() {
             </button>
           ))}
         </nav>
-        <div className={`connection ${state.connection.state}`}>
-          <span>{state.connection.state}</span>
-          {state.connection.detail && <small>{state.connection.detail}</small>}
+        <div className={`connection ${connView.tone}`}>
+          <span>{connView.label}</span>
+          {connView.detail && <small>{connView.detail}</small>}
           <button type="button" onClick={() => setShowSettings(true)}>
             Connection
           </button>
-          <button type="button" disabled={!connected} onClick={() => setShowRules(true)}>
+          <button type="button" disabled={!chatReady} onClick={() => setShowRules(true)}>
             Room settings
           </button>
           <button type="button" onClick={() => setShowPlugins(true)}>
