@@ -28,7 +28,7 @@ echo "$version" | grep -Eq '^bot-tavern-core [0-9]+\.[0-9]+\.[0-9]+[^ ]* \([0-9A
 id=$(core id)
 echo "$id" | grep -Eq '^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$' || fail "id printed '$id'"
 
-core run --listen 127.0.0.1:0 >"$work/run.log" 2>&1 &
+core run --listen 127.0.0.1:0 --no-chat >"$work/run.log" 2>&1 &
 i=0
 until grep -q "(encrypted)" "$work/run.log" 2>/dev/null; do
   i=$((i + 1))
@@ -44,7 +44,7 @@ core revoke "$key" >/dev/null || fail "revoke failed"
 stop_core
 
 request='{"jsonrpc":"2.0","id":1,"method":"list_projects","params":{}}'
-reply=$(printf '%s\n' "$request" | timeout 60 npx --yes --package="$tgz" bot-tavern-core stdio | grep '"id":1' | head -n 1)
+reply=$(printf '%s\n' "$request" | timeout 60 npx --yes --package="$tgz" bot-tavern-core stdio --no-chat | grep '"id":1' | head -n 1)
 echo "$reply" | grep -q '"projects":\[\]' || fail "stdio answered '$reply'"
 
 echo "core smoke test passed"

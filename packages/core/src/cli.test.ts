@@ -159,4 +159,40 @@ describe("bot-tavern-core CLI", () => {
     expect((listed.result as { projects: Array<{ title: string }> }).projects.map((p) => p.title)).toEqual(["Shared"]);
     second.child.stdin.end();
   });
+
+  it("keeps serving attached socket peers after the first stdio client closes stdin", async () => {
+    const dir = tempDir();
+    const coreStateDir = path.join(dir, "core-state");
+    const coreSock = path.join(dir, "core.sock");
+
+    const first = spawnRpc(["stdio", "--state-dir", coreStateDir, "--socket", coreSock, "--no-chat"]);
+    await first.call("add_project", { path: "/work/shared", title: "Shared" });
+
+    const second = spawnRpc(["stdio", "--state-dir", coreStateDir, "--socket", coreSock, "--no-chat"]);
+    const initial = await second.call("list_projects", {});
+    expect((initial.result as { projects: Array<{ title: string }> }).projects.map((p) => p.title)).toEqual(["Shared"]);
+
+    let firstExited = false;
+    const firstExit = new Promise<number | null>((resolve) => {
+      first.child.once("exit", (code) => {
+        firstExited = true;
+        resolve(code);
+      });
+    });
+    const secondExit = new Promise<number | null>((resolve) => {
+      second.child.once("exit", resolve);
+    });
+
+    first.child.stdin.end();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(firstExited).toBe(false);
+
+    await second.call("add_project", { path: "/work/after", title: "After" });
+    const after = await second.call("list_projects", {});
+    expect((after.result as { projects: Array<{ title: string }> }).projects.map((p) => p.title)).toEqual(["Shared", "After"]);
+
+    second.child.stdin.end();
+    await expect(secondExit).resolves.toBe(0);
+    await expect(firstExit).resolves.toBe(0);
+  });
 });

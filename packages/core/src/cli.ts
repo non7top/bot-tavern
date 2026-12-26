@@ -201,15 +201,35 @@ async function runStdio(paths: CorePaths, parsed: Parsed): Promise<void> {
   await server.listenSocket(paths.socketPath);
   try {
     await new Promise<void>((resolve) => {
+      let stdinClosed = false;
       const detach = server.attachStreams(process.stdin, process.stdout, true);
-      const finish = () => {
+      const cleanup = () => {
+        process.stdin.off("end", onStdinDone);
+        process.stdin.off("close", onStdinDone);
+        process.off("SIGINT", onSignal);
+        process.off("SIGTERM", onSignal);
+      };
+      const onSignal = () => {
         detach();
+        cleanup();
         resolve();
       };
-      process.stdin.once("end", finish);
-      process.stdin.once("close", finish);
-      process.once("SIGINT", finish);
-      process.once("SIGTERM", finish);
+      // Keep the shared socket alive until attached peer clients also disconnect.
+      const onStdinDone = () => {
+        if (stdinClosed) {
+          return;
+        }
+        stdinClosed = true;
+        detach();
+        void server.waitIdle().then(() => {
+          cleanup();
+          resolve();
+        });
+      };
+      process.stdin.once("end", onStdinDone);
+      process.stdin.once("close", onStdinDone);
+      process.once("SIGINT", onSignal);
+      process.once("SIGTERM", onSignal);
     });
   } finally {
     await chatPool?.stop();
