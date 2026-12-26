@@ -80,6 +80,15 @@ describe("HubService", () => {
     expect(states).toEqual([["connected", undefined]]);
   });
 
+  it("supports connecting with an in-process or custom client factory", async () => {
+    const { service, states } = setup();
+    const custom = new StubClient();
+    service.connectWith(() => custom);
+    await flush();
+    custom.setState("connected");
+    expect(states).toEqual([["connected", undefined]]);
+  });
+
   it("calls through only for known commands", async () => {
     const { service, clients } = setup();
     await expect(service.call("list_rooms", {})).rejects.toThrow("not connected");
