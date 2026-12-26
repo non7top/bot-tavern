@@ -95,6 +95,8 @@ Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Attribution & Prior Art
 
+This section is a request. It does not change or add to the license: [LICENSE](LICENSE) is the Apache 2.0 text, verbatim.
+
 The core concept, architecture, and workflow design behind this project were
 originally conceived and designed by Vladimir Berezhnoy <non7top@gmail.com>
 (https://github.com/non7top).
