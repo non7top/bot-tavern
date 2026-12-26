@@ -2,12 +2,14 @@ import path from "node:path";
 import { HubClient, pinHub } from "@bot-tavern/client";
 import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
 import { runAsg } from "../plugins/asg/run.js";
+import type { AsgReply } from "../plugins/asg/shared.js";
 import { type AppInfo, type ConnectionStatus, IPC, type PrefsReport } from "../shared/ipc.js";
 import { DEFAULT_PREFS, parsePrefs } from "../shared/prefs.js";
 import { type AppKey, defaultSettings, type NetworkLookup, parseSettings, parseTrustInput } from "../shared/settings.js";
 import { AppLog, describeEndpoint, StderrTail, withTail } from "./core/appLog.js";
+import { CoreManager } from "./core/coreManager.js";
 import { installElectronCryptoShim } from "./core/cryptoShim.js";
-import { connectTo, DirectHost } from "./core/direct.js";
+import { DirectHost } from "./core/direct.js";
 import { HubPins } from "./core/hubPins.js";
 import { type HubClientLike, HubService } from "./core/hubService.js";
 import { IdentityStore, type SecretBox } from "./core/identityStore.js";
@@ -34,7 +36,9 @@ const keystore: SecretBox = {
 };
 
 const direct = new DirectHost(() => launchInProcessHub(process.platform, versionLabel()));
+let coreManager: CoreManager | null = null;
 let status: ConnectionStatus = { state: "disconnected" };
+let chatPrefsSynced = false;
 let loaded: Loaded = { settings: defaultSettings(process.platform), problem: null };
 let prefs: LoadedPrefs = { prefs: DEFAULT_PREFS, problem: null };
 let hubProblem: string | null = null;
@@ -45,6 +49,7 @@ const syncPrefs = () =>
   pushPrefs((method, params) => service.call(method, params), prefs.prefs).then(
     () => {
       hubProblem = null;
+      chatPrefsSynced = true;
     },
     (error: Error) => {
       hubProblem = `the hub did not take your room settings: ${error.message}`;
@@ -60,25 +65,35 @@ const send = (channel: string, ...args: unknown[]) => {
 const log = new AppLog(path.join(app.getPath("userData"), "logs", "app.log"));
 const stderrTail = new StderrTail();
 
+const makeLoggedClient = (endpoint: Parameters<typeof describeEndpoint>[0]) => {
+  log.info(`connecting: ${describeEndpoint(endpoint)}`);
+  stderrTail.clear();
+  const onLog = (text: string) => {
+    for (const line of stderrTail.push(text)) {
+      log.info(`hub process: ${line}`);
+    }
+  };
+  return new HubClient({ endpoint, requestTimeoutMs: 30000, onLog });
+};
+
 const service = new HubService(
-  (endpoint) => {
-    log.info(`connecting: ${describeEndpoint(endpoint)}`);
-    stderrTail.clear();
-    const onLog = (text: string) => {
-      for (const line of stderrTail.push(text)) {
-        log.info(`hub process: ${line}`);
-      }
-    };
-    return new HubClient({ endpoint, requestTimeoutMs: 30000, onLog }) as unknown as HubClientLike;
-  },
+  (endpoint) => makeLoggedClient(endpoint) as unknown as HubClientLike,
   {
-    event: (name, params) => send(IPC.event, name, params),
-    state: (state, detail, hubVersion) => {
+    event: (name, params) => {
+      send(IPC.event, name, params);
+      if (status.state === "connected" && (name === "chat_resync" || (name === "rooms_snapshot" && !chatPrefsSynced))) {
+        void syncPrefs();
+      }
+    },
+    state: (state, detail, hubVersion, capabilities) => {
       const shown = state === "disconnected" ? withTail(detail, stderrTail.text()) : detail;
       log.write(state === "disconnected" ? "ERROR" : "INFO", `hub ${state}${shown ? `: ${shown}` : ""}${hubVersion ? ` (hub ${hubVersion})` : ""}`);
-      status = { state, detail: shown, hubVersion };
+      if (state === "disconnected") {
+        chatPrefsSynced = false;
+      }
+      status = { state, detail: shown, hubVersion, capabilities };
       send(IPC.state, status);
-      if (state === "connected") {
+      if (state === "connected" && !capabilities?.projects) {
         void syncPrefs();
       }
     },
@@ -136,6 +151,39 @@ app.whenReady().then(() => {
     const hubKey = pins.get(setting.host, setting.port);
     return hubKey ? { hubKey, identity: identities.load().identity } : undefined;
   };
+  const manager = new CoreManager({
+    directHost: direct,
+    service,
+    paths: {
+      stateDir: path.join(app.getPath("userData"), "core"),
+      directSocket: inProcessPaths().socketPath,
+      version: versionLabel(),
+    },
+    networkFor,
+    makeChatClient: (target) => {
+      const client = makeLoggedClient(target.endpoint);
+      return {
+        get state() {
+          return client.state;
+        },
+        start: () => client.start(),
+        stop: () => client.stop(),
+        call: (method, params) => client.call(method as never, params as never) as never,
+        on: (name, handler) => client.on(name as never, handler as never),
+        onState: (handler) =>
+          client.onState((chatState, detail) => {
+            const shown = chatState === "disconnected" ? withTail(detail, stderrTail.text()) : detail;
+            log.write(chatState === "disconnected" ? "ERROR" : "INFO", `chat (${target.machine}) ${chatState}${shown ? `: ${shown}` : ""}`);
+            handler(chatState, shown);
+          }),
+      };
+    },
+    onChatError: (machine, error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      log.error(`chat (${machine}) failed: ${message}`);
+    },
+  });
+  coreManager = manager;
   const prefsFile = path.join(app.getPath("userData"), "prefs.json");
   prefs = loadPrefs(prefsFile);
 
@@ -150,15 +198,25 @@ app.whenReady().then(() => {
       return { id: null, problem: (error as Error).message };
     }
   });
-  const pluginHost = createDefaultPluginHost(runAsg);
+  const pluginHost = createDefaultPluginHost(async (endpoint, request) => {
+    if (status.capabilities?.hostRunner) {
+      const reply = (await service.call("host_invoke", { pluginId: "asg", op: request.op, payload: request })) as { result: AsgReply };
+      return reply.result;
+    }
+    return runAsg(endpoint, request);
+  });
   ipcMain.handle(IPC.getPrefs, prefsReport);
   ipcMain.handle(IPC.pluginInvoke, (_event, pluginId: unknown, op: unknown, payload: unknown) =>
     pluginHost.invoke(pluginId, op, payload, { endpoint: loaded.settings.endpoint }),
   );
   ipcMain.handle(IPC.setPrefs, async (_event, raw: unknown) => {
     const next = parsePrefs(raw);
-    if (status.state === "connected") {
-      await pushPrefs((method, params) => service.call(method, params), next);
+    if (status.state === "connected" && (!status.capabilities || status.capabilities.chat)) {
+      await pushPrefs((method, params) => service.call(method, params), next).catch((error: Error) => {
+        if (!/no chat integration connected/.test(error.message)) {
+          throw error;
+        }
+      });
     }
     savePrefs(prefsFile, next);
     prefs = { prefs: next, problem: null };
@@ -173,7 +231,7 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC.setSettings, (_event, raw: unknown) =>
     failureLogged("saving the connection", async () => {
       const settings = parseSettings(raw);
-      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor);
+      await manager.connect(settings);
       saveSettings(settingsFile, settings);
       loaded = { settings, problem: null };
       return settings;
@@ -186,15 +244,18 @@ app.whenReady().then(() => {
       identities.load();
       pins.put(input.host, input.port, await pinHub(input));
       log.info(`trusting ${input.host}:${input.port}; this app's key id is ${identities.load().id}`);
-      const settings = parseSettings({ endpoint: { kind: "network", host: input.host, port: input.port, client: input.client } });
-      await connectTo(settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor);
+      const settings = parseSettings({
+        endpoint: { kind: "network", host: input.host, port: input.port, client: input.client },
+        ...(loaded.settings.core ? { core: loaded.settings.core } : {}),
+      });
+      await manager.connect(settings);
       saveSettings(settingsFile, settings);
       loaded = { settings, problem: null };
       return settings;
     }),
   );
 
-  connectTo(loaded.settings.endpoint, direct, service, inProcessPaths().socketPath, networkFor).catch((error: Error) => {
+  manager.connect(loaded.settings).catch((error: Error) => {
     log.error(`connect failed: ${error.message}`);
     status = { state: "disconnected", detail: error.message };
     send(IPC.state, status);
@@ -208,8 +269,5 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
-  void service
-    .stop()
-    .then(() => direct.release())
-    .finally(() => app.quit());
+  void (coreManager ? coreManager.stop() : service.stop().then(() => direct.release())).finally(() => app.quit());
 });

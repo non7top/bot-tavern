@@ -18,6 +18,7 @@
   },
   "devDependencies": {
     "@bot-tavern/client": "0.0.0",
+    "@bot-tavern/core": "0.0.0",
     "@bot-tavern/hub": "0.0.0",
     "@bot-tavern/protocol": "0.0.0",
     "@types/react": "^19.2.18",

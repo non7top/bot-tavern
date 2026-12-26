@@ -1,6 +1,14 @@
 import { createIdentity } from "@bot-tavern/client";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, defaultSettings, parseSettings, parseTrustInput, SettingsError, toEndpoint } from "./settings.js";
+import {
+  DEFAULT_SETTINGS,
+  defaultSettings,
+  parseSettings,
+  parseTrustInput,
+  SettingsError,
+  toCoreEndpoint,
+  toEndpoint,
+} from "./settings.js";
 
 const SOCK = "/run/user/1000/bot-tavern/hub.sock";
 
@@ -31,6 +39,18 @@ describe("parseSettings", () => {
     expect(() => parseSettings({ endpoint: { kind: "tcp" } })).toThrow("unknown endpoint kind");
     expect(() => parseSettings({})).toThrow("endpoint is missing");
     expect(() => parseSettings(null)).toThrow(SettingsError);
+  });
+
+  it("parses optional external core endpoints while keeping legacy settings valid", () => {
+    expect(parseSettings({ endpoint: { kind: "local" }, core: { kind: "socket", path: "/run/core.sock" } })).toEqual({
+      endpoint: { kind: "local" },
+      core: { kind: "socket", path: "/run/core.sock" },
+    });
+    expect(() => parseSettings({ endpoint: { kind: "local" }, core: { kind: "direct" } })).toThrow("direct");
+    expect(toCoreEndpoint({ kind: "wsl", distro: "Ubuntu" })).toMatchObject({
+      kind: "spawn",
+      command: "wsl.exe",
+    });
   });
 });
 

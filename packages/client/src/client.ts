@@ -4,6 +4,7 @@ import {
   type EventMap,
   type EventName,
   PROTOCOL_VERSION,
+  type ServerCapabilities,
 } from "@bot-tavern/protocol";
 import { type Connection, type Endpoint, openConnection } from "./connection.js";
 
@@ -51,6 +52,7 @@ export class HubClient {
   hubName: string | null = null;
   /** The hub's own version and build, as it reported them; null from a hub that does not report one. */
   hubVersion: string | null = null;
+  capabilities: ServerCapabilities | null = null;
 
   private connection: Connection | null = null;
   private nextId = 1;
@@ -148,6 +150,7 @@ export class HubClient {
         this.stopHeartbeat();
         const why = this.dropReason ?? reason;
         this.dropReason = null;
+        this.capabilities = null;
         this.failPending(new ConnectionLost(why));
         resolve({ authenticated, error: new ConnectionLost(why) });
       };
@@ -163,6 +166,7 @@ export class HubClient {
             const reply = hello as CommandMap["authenticate"]["result"];
             this.hubName = reply.hubName;
             this.hubVersion = reply.hubVersion ?? null;
+            this.capabilities = reply.capabilities ?? null;
             authenticated = true;
             this.startHeartbeat(connection);
             this.setState("connected");
