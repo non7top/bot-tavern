@@ -50,5 +50,11 @@ jobs:
       - name: Run the packed hub through npx
         run: make smoke-hub VERSION="$VERSION"
 
+      - name: Pack Core for npx
+        run: make pack-core VERSION="$VERSION"
+
+      - name: Run the packed Core through npx
+        run: make smoke-core VERSION="$VERSION"
+
       - name: Build the Windows installer and portable exe
         run: make pack-app VERSION="$VERSION"

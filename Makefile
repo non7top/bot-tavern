@@ -55,6 +55,17 @@ smoke-hub: ## Run the packed hub through npx in a clean container (VERSION=x.y.z
 		-v $(CURDIR)/pack:/pack:ro -v $(CURDIR)/scripts:/scripts:ro \
 		node:26-bookworm sh /scripts/smoke-hub.sh /pack/bot-tavern-hub-$(VERSION).tgz
 
+pack-core: ## Build the single-file standalone Core tarball into pack/ (VERSION=x.y.z overrides the root version)
+	$(RUN) dev npm run pack:core $(if $(VERSION),-- --version $(VERSION))
+
+smoke-core: ## Run the packed Core through npx in a clean container (VERSION=x.y.z, after pack-core)
+	$(if $(VERSION),,$(error VERSION=x.y.z is required))
+	docker run --rm --user $(DOCKER_UID):$(DOCKER_GID) \
+		--label local.repo=bot-tavern --label local.purpose="npx smoke test of the core tarball" --label local.lifecycle=disposable \
+		--tmpfs /tmp:exec,mode=1777 -e TMPDIR=/tmp -e npm_config_cache=/tmp/npm \
+		-v $(CURDIR)/pack:/pack:ro -v $(CURDIR)/scripts:/scripts:ro \
+		node:26-bookworm sh /scripts/smoke-core.sh /pack/bot-tavern-core-$(VERSION).tgz
+
 pack-app: ## Build the Windows installer and portable exe into app/release/ (VERSION=x.y.z sets the app version)
 	$(COMPOSE) run --rm $(RUN_FLAGS) win npm run pack:app $(if $(VERSION),-- -c.extraMetadata.version=$(VERSION))
 
