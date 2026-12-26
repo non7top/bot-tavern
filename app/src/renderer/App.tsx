@@ -1,6 +1,6 @@
 import { MAX_PROJECT_TITLE_LENGTH, MAX_ROOM_TITLE_LENGTH, mixedProjects, type PeerInfo, type Project, type Room } from "@bot-tavern/protocol";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
-import { ChatsBridgeProvider, ChatsPanel } from "../plugins/chats/Panel.js";
+import { ChatsBridgeProvider } from "../plugins/chats/Panel.js";
 import { AgentIcon } from "../plugins/chats/Feed.js";
 import { dragPeer, PEER_DRAG } from "../plugins/chats/RoomHeader.js";
 import { createPluginContext, loadEnabled, PLUGINS, saveEnabled } from "../plugins/index.js";
@@ -8,6 +8,7 @@ import { PluginsDialog } from "../plugins/PluginsDialog.js";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
 import { aboutLines, connectionView, loadSelectedHistory, windowTitle } from "./about.js";
+import { MainView, resolveMainTabs } from "./mainView.js";
 import { RulesDialog } from "./Rules.js";
 import { SettingsDialog } from "./Settings.js";
 import { isChatConnected, totalUnread, UNASSIGNED } from "./state.js";
@@ -248,7 +249,6 @@ export function App() {
   const projectPlugins = PLUGINS.filter((p) => p.scope === "project" && enabled.includes(p.id));
   const globalPlugins = PLUGINS.filter((p) => p.scope === "global" && enabled.includes(p.id));
   const activeGlobalPlugin = globalPlugins.find((p) => p.id === globalPluginId) ?? null;
-  const activeProjectPlugin = projectPlugins.find((p) => p.id === projectTabId) ?? projectPlugins[0] ?? null;
 
   useEffect(() => {
     if (info || unreadTotal > 0) {
@@ -267,6 +267,15 @@ export function App() {
   const standaloneIdle = state.rooms.filter((r) => !r.custom && !r.projectId && r.peers.length === 0);
   const selectedRoom = state.rooms.find((r) => r.id === selected) ?? null;
   const viewingStandaloneRoom = selectedRoom !== null && !selectedRoom.projectId;
+  const chatsPlugin = PLUGINS.find((p) => p.id === "chats") ?? PLUGINS[0];
+  const mainTabs = resolveMainTabs({
+    projectPlugins,
+    chatsPlugin,
+    projectTabId,
+    viewingStandaloneRoom,
+    isUnassigned: selected === UNASSIGNED,
+  });
+  const activeTabId = mainTabs.active?.id ?? null;
 
   const openProject = (project: Project) => {
     setGlobalPluginId(null);
@@ -287,9 +296,9 @@ export function App() {
     }
     setUnfolded(next);
     setGlobalPluginId(null);
+    setProjectTabId("chats");
     if (r.projectId) {
       store.selectProject(r.projectId);
-      setProjectTabId("chats");
     }
     store.select(r.id);
   };
@@ -320,7 +329,8 @@ export function App() {
     const isActive =
       r.id === selected &&
       !activeGlobalPlugin &&
-      (r.projectId ? activeProjectPlugin?.id === "chats" && r.projectId === selectedProject?.id : true);
+      activeTabId === "chats" &&
+      (!r.projectId || r.projectId === selectedProject?.id);
     return (
       <button
         type="button"
@@ -363,47 +373,6 @@ export function App() {
 
   const unassigned = state.messages[UNASSIGNED] ?? [];
   const unassignedUnread = state.unread[UNASSIGNED] ?? 0;
-  const chatsPlugin = PLUGINS.find((p) => p.id === "chats") ?? PLUGINS[0];
-
-  const renderMain = () => {
-    if (activeGlobalPlugin) {
-      return <activeGlobalPlugin.Panel context={buildContext(activeGlobalPlugin)} />;
-    }
-    if (selected === UNASSIGNED) {
-      return <ChatsPanel context={chatsPlugin ? buildContext(chatsPlugin) : undefined} />;
-    }
-    if (viewingStandaloneRoom && chatsPlugin) {
-      return <ChatsPanel context={{ ...buildContext(chatsPlugin), project: null, rooms: state.rooms }} />;
-    }
-    if (selectedProject || projectPlugins.length > 0) {
-      return (
-        <>
-          {projectPlugins.length > 0 && (
-            <div className="plugin-tabs" role="tablist" aria-label="Project plugins">
-              {projectPlugins.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={p.id === activeProjectPlugin?.id}
-                  className={`plugin-tab${p.id === activeProjectPlugin?.id ? " active" : ""}`}
-                  onClick={() => setProjectTabId(p.id)}
-                >
-                  {p.title}
-                </button>
-              ))}
-            </div>
-          )}
-          {activeProjectPlugin ? (
-            <activeProjectPlugin.Panel context={buildContext(activeProjectPlugin)} />
-          ) : (
-            <div className="placeholder">Enable a plugin in Plugins to view this project.</div>
-          )}
-        </>
-      );
-    }
-    return <div className="placeholder">{connected ? "Start an agent in a project directory to open a room." : "Not connected to a hub."}</div>;
-  };
 
   return (
     <div className="app">
@@ -445,9 +414,10 @@ export function App() {
           {unassigned.length > 0 && (
             <button
               type="button"
-              className={`room unassigned${selected === UNASSIGNED && !activeGlobalPlugin ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
+              className={`room unassigned${selected === UNASSIGNED && !activeGlobalPlugin && activeTabId === "chats" ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
               onClick={() => {
                 setGlobalPluginId(null);
+                setProjectTabId("chats");
                 store.select(UNASSIGNED);
               }}
             >
@@ -501,7 +471,17 @@ export function App() {
             </button>
           </div>
         )}
-        <ChatsBridgeProvider value={{ state, store }}>{renderMain()}</ChatsBridgeProvider>
+        <ChatsBridgeProvider value={{ state, store }}>
+          <MainView
+            connected={connected}
+            hasSelectedProject={selectedProject !== null}
+            tabs={mainTabs}
+            activeGlobalPlugin={activeGlobalPlugin}
+            rooms={state.rooms}
+            buildContext={buildContext}
+            onSelectProjectTab={setProjectTabId}
+          />
+        </ChatsBridgeProvider>
       </main>
       {showPlugins && (
         <PluginsDialog
