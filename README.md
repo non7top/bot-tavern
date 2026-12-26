@@ -91,7 +91,7 @@ See [AGENTS.md](AGENTS.md) for the rules, layout and CI.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0 from 0.20.0 onward (0.14.0 and earlier remain MIT); see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Attribution & Prior Art
 
