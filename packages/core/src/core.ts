@@ -1,10 +1,11 @@
 import type {
-  ChatCommandMap,
   ChatCommandName,
+  CommandMap,
   EventMap,
   EventName,
   PluginDataEntry,
   Project,
+  Room,
   ServerCapabilities,
 } from "@bot-tavern/protocol";
 import { CoreError, ERR_UNAVAILABLE } from "./errors.js";
@@ -14,10 +15,12 @@ import { ProjectStore } from "./projects.js";
 export type CoreEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[EventName];
 
 export interface ChatBridge {
+  listRooms(): Room[];
+  listChatStates?(): EventMap["chat_state_changed"][];
   call<K extends Exclude<ChatCommandName, "authenticate" | "ping">>(
     method: K,
-    params: ChatCommandMap[K]["params"],
-  ): Promise<ChatCommandMap[K]["result"]>;
+    params: CommandMap[K]["params"],
+  ): Promise<CommandMap[K]["result"]>;
 }
 
 export interface CoreOptions {
@@ -77,9 +80,20 @@ export class Core {
     return this.projects.list(false);
   }
 
+  listRooms(): Room[] {
+    return this.chatBridge?.listRooms() ?? [];
+  }
+
+  listChatStates(): EventMap["chat_state_changed"][] {
+    return this.chatBridge?.listChatStates?.() ?? [];
+  }
+
   addProject(input: { path: string; title?: string; machine?: string }): Project {
     const project = this.projects.add(input, this.now());
     this.emit("projects_snapshot", { projects: this.listProjects() });
+    if (this.chatBridge) {
+      this.emit("rooms_snapshot", { rooms: this.listRooms() });
+    }
     return project;
   }
 
@@ -92,6 +106,9 @@ export class Core {
   removeProject(projectId: string): Project {
     const project = this.projects.archive(projectId);
     this.emit("projects_snapshot", { projects: this.listProjects() });
+    if (this.chatBridge) {
+      this.emit("rooms_snapshot", { rooms: this.listRooms() });
+    }
     return project;
   }
 
@@ -107,8 +124,8 @@ export class Core {
 
   forwardChat<K extends Exclude<ChatCommandName, "authenticate" | "ping">>(
     method: K,
-    params: ChatCommandMap[K]["params"],
-  ): Promise<ChatCommandMap[K]["result"]> {
+    params: CommandMap[K]["params"],
+  ): Promise<CommandMap[K]["result"]> {
     if (!this.chatBridge) {
       throw new CoreError(ERR_UNAVAILABLE, "no chat integration connected");
     }

@@ -1,4 +1,4 @@
-import { type ChatCommandMap, type ChatCommandName, type CommandMap, type CommandName, PROTOCOL_VERSION } from "@bot-tavern/protocol";
+import { type ChatCommandName, type CommandMap, type CommandName, PROTOCOL_VERSION } from "@bot-tavern/protocol";
 import type { Core } from "./core.js";
 import { CoreError, ERR_INVALID, ERR_METHOD } from "./errors.js";
 
@@ -28,8 +28,8 @@ function optStr(p: Params, key: string): string | undefined {
 
 const forward =
   <K extends Exclude<ChatCommandName, "authenticate" | "ping">>(method: K) =>
-  (core: Core, params: Params): Promise<ChatCommandMap[K]["result"]> =>
-    core.forwardChat(method, params as ChatCommandMap[K]["params"]);
+  (core: Core, params: Params): Promise<CommandMap[K]["result"]> =>
+    core.forwardChat(method, params as CommandMap[K]["params"]);
 
 type Handlers = {
   [K in CommandName]: (core: Core, p: Params) => CommandMap[K]["result"] | Promise<CommandMap[K]["result"]>;
