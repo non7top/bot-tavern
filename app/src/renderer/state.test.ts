@@ -1,6 +1,16 @@
-import type { ChatMessage, Room } from "@bot-tavern/protocol";
+import type { ChatMessage, PluginDataEntry, Project, Room, ServerCapabilities } from "@bot-tavern/protocol";
 import { describe, expect, it } from "vitest";
-import { initialState, reduce, totalUnread, UNASSIGNED } from "./state.js";
+import { DEFAULT_CAPABILITIES, initialState, reduce, totalUnread, UNASSIGNED } from "./state.js";
+
+const project = (id: string, over: Partial<Project> = {}): Project => ({
+  id,
+  title: id,
+  path: `/${id}`,
+  machine: "local",
+  archived: false,
+  createdAt: 0,
+  ...over,
+});
 
 const room = (id: string, over: Partial<Room> = {}): Room => ({
   id,
@@ -137,5 +147,64 @@ describe("unread", () => {
     state = reduce(state, { type: "event", name: "message_created", params: { message: message("m1", "/b", 20) } });
     state = reduce(state, { type: "event", name: "message_updated", params: { message: message("m1", "/b", 20, { state: "routed" }) } });
     expect(state.unread).toEqual({ "/b": 1 });
+  });
+});
+
+describe("projects, pluginData, and capabilities", () => {
+  const caps: ServerCapabilities = { projects: true, pluginData: true, chat: true, hostRunner: false, launcher: false };
+  const entry = (pluginId: string, projectId: string, revision: number, data: unknown): PluginDataEntry => ({
+    pluginId,
+    projectId,
+    revision,
+    data,
+    updatedAt: revision * 10,
+  });
+
+  it("takes active projects from a snapshot and maintains selectedProjectId", () => {
+    let state = reduce(initialState, {
+      type: "event",
+      name: "projects_snapshot",
+      params: { projects: [project("p1"), project("p2"), project("p3", { archived: true })] },
+    });
+    expect(state.projects.map((p) => p.id)).toEqual(["p1", "p2"]);
+    expect(state.selectedProjectId).toBe("p1");
+
+    state = reduce(state, { type: "select_project", projectId: "p2" });
+    state = reduce(state, { type: "project", project: project("p2", { title: "Renamed" }) });
+    expect(state.selectedProjectId).toBe("p2");
+    expect(state.projects.find((p) => p.id === "p2")?.title).toBe("Renamed");
+
+    state = reduce(state, { type: "project", project: project("p2", { archived: true }) });
+    expect(state.projects.map((p) => p.id)).toEqual(["p1"]);
+    expect(state.selectedProjectId).toBe("p1");
+  });
+
+  it("stores pluginData by plugin and project and ignores stale revisions", () => {
+    let state = reduce(initialState, {
+      type: "event",
+      name: "plugin_data_updated",
+      params: { entry: entry("kanban", "p1", 3, { cols: ["todo"] }) },
+    });
+    expect(state.pluginData.kanban?.p1?.revision).toBe(3);
+
+    state = reduce(state, { type: "plugin_data", entry: entry("kanban", "p1", 2, { cols: ["stale"] }) });
+    expect(state.pluginData.kanban?.p1).toMatchObject({ revision: 3, data: { cols: ["todo"] } });
+
+    state = reduce(state, { type: "plugin_data", entry: entry("kanban", "p1", 4, { cols: ["doing"] }) });
+    expect(state.pluginData.kanban?.p1).toMatchObject({ revision: 4, data: { cols: ["doing"] } });
+  });
+
+  it("updates capabilities from connection status and resets on disconnect", () => {
+    let state = reduce(initialState, { type: "connection", status: { state: "connected", capabilities: caps } });
+    expect(state.capabilities).toEqual(caps);
+
+    state = reduce(state, { type: "connection", status: { state: "disconnected" } });
+    expect(state.capabilities).toEqual(DEFAULT_CAPABILITIES);
+
+    state = reduce(state, { type: "connection", status: { state: "connected" } });
+    expect(state.capabilities).toEqual({ ...DEFAULT_CAPABILITIES, chat: true });
+
+    state = reduce(state, { type: "capabilities", capabilities: caps });
+    expect(state.capabilities).toEqual(caps);
   });
 });
