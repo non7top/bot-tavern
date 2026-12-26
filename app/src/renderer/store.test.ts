@@ -43,7 +43,7 @@ function fakeApi(initialState: ConnectionStatus, rooms: Room[] = []) {
     getInfo: async () => ({ version: "0.0.0", build: "test", electron: "0" }),
     getPrefs: async () => ({ prefs: DEFAULT_PREFS, problem: null }),
     setPrefs: async (prefs) => ({ prefs, problem: null }),
-    asg: async () => ({ ok: true, data: {}, nextCursor: null, warnings: [] }),
+    pluginInvoke: async () => ({ ok: true, data: {}, nextCursor: null, warnings: [] }),
   };
   return {
     api,
