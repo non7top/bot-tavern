@@ -1,6 +1,5 @@
 import type { ConnectionState } from "@bot-tavern/client";
 import type { CommandName, EventName } from "@bot-tavern/protocol";
-import type { AsgReply, AsgRequest } from "../plugins/asg/shared.js";
 import type { Prefs } from "./prefs.js";
 import type { AppKey, Settings, TrustInput } from "./settings.js";
 
@@ -16,7 +15,7 @@ export const IPC = {
   getInfo: "app:info",
   getPrefs: "prefs:get",
   setPrefs: "prefs:set",
-  asg: "plugin:asg",
+  pluginInvoke: "plugin:invoke",
 } as const;
 
 export interface PrefsReport {
@@ -55,6 +54,6 @@ export interface TavernApi {
   getPrefs(): Promise<PrefsReport>;
   /** Saves the choices, then sends them to the connected hub; rejects when the hub refuses them. */
   setPrefs(prefs: Prefs): Promise<PrefsReport>;
-  /** The session search plugin; failures come back in the reply. */
-  asg(request: AsgRequest): Promise<AsgReply>;
+  /** Invokes an allow-listed host plugin operation. */
+  pluginInvoke(pluginId: string, op: string, payload?: unknown): Promise<unknown>;
 }

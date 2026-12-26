@@ -2,7 +2,6 @@ import path from "node:path";
 import { HubClient, pinHub } from "@bot-tavern/client";
 import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
 import { runAsg } from "../plugins/asg/run.js";
-import type { AsgRequest } from "../plugins/asg/shared.js";
 import { type AppInfo, type ConnectionStatus, IPC, type PrefsReport } from "../shared/ipc.js";
 import { DEFAULT_PREFS, parsePrefs } from "../shared/prefs.js";
 import { type AppKey, defaultSettings, type NetworkLookup, parseSettings, parseTrustInput } from "../shared/settings.js";
@@ -14,6 +13,7 @@ import { type HubClientLike, HubService } from "./core/hubService.js";
 import { IdentityStore, type SecretBox } from "./core/identityStore.js";
 import { inProcessPaths, launchInProcessHub } from "./core/inProcessHub.js";
 import { type LoadedPrefs, loadPrefs, savePrefs } from "./core/prefsStore.js";
+import { createDefaultPluginHost } from "./core/pluginHost.js";
 import { pushPrefs } from "./core/prefsSync.js";
 import { type Loaded, loadSettings, saveSettings } from "./core/settingsStore.js";
 
@@ -150,8 +150,11 @@ app.whenReady().then(() => {
       return { id: null, problem: (error as Error).message };
     }
   });
+  const pluginHost = createDefaultPluginHost(runAsg);
   ipcMain.handle(IPC.getPrefs, prefsReport);
-  ipcMain.handle(IPC.asg, (_event, request: AsgRequest) => runAsg(loaded.settings.endpoint, request));
+  ipcMain.handle(IPC.pluginInvoke, (_event, pluginId: unknown, op: unknown, payload: unknown) =>
+    pluginHost.invoke(pluginId, op, payload, { endpoint: loaded.settings.endpoint }),
+  );
   ipcMain.handle(IPC.setPrefs, async (_event, raw: unknown) => {
     const next = parsePrefs(raw);
     if (status.state === "connected") {
