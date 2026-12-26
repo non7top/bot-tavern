@@ -1,5 +1,5 @@
 import type { ConnectionState, Endpoint } from "@bot-tavern/client";
-import { COMMAND_NAMES, type CommandName, EVENT_NAMES, type EventName } from "@bot-tavern/protocol";
+import { COMMAND_NAMES, type CommandName, EVENT_NAMES, type EventName, type ServerCapabilities } from "@bot-tavern/protocol";
 
 export interface HubClientLike {
   start(): Promise<void>;
@@ -8,11 +8,12 @@ export interface HubClientLike {
   on(name: EventName, handler: (params: never) => void): () => void;
   onState(handler: (state: ConnectionState, detail?: string) => void): () => void;
   readonly hubVersion?: string | null;
+  readonly capabilities?: ServerCapabilities | null;
 }
 
 export interface Sink {
   event(name: EventName, params: unknown): void;
-  state(state: ConnectionState, detail?: string, hubVersion?: string): void;
+  state(state: ConnectionState, detail?: string, hubVersion?: string, capabilities?: ServerCapabilities): void;
 }
 
 const allowed: ReadonlySet<string> = new Set(COMMAND_NAMES);
@@ -33,13 +34,20 @@ export class HubService {
 
   /** Replaces the connection. Returns at once; progress arrives as state events. */
   connect(endpoint: Endpoint): void {
+    this.connectWith(() => this.makeClient(endpoint));
+  }
+
+  /** Connects using a custom client factory (for example an in-process Core client). */
+  connectWith(createClient: () => HubClientLike): void {
     const previous = this.client;
     const generation = ++this.generation;
-    const client = this.makeClient(endpoint);
+    const client = createClient();
     this.client = client;
     // Late events from a replaced client must not reach the windows.
     const current = () => generation === this.generation;
-    client.onState((state, detail) => current() && this.sink.state(state, detail, client.hubVersion ?? undefined));
+    client.onState(
+      (state, detail) => current() && this.sink.state(state, detail, client.hubVersion ?? undefined, client.capabilities ?? undefined),
+    );
     for (const name of EVENT_NAMES) {
       client.on(name, (params) => current() && this.sink.event(name, params));
     }

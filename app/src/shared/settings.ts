@@ -28,8 +28,11 @@ export interface AppKey {
   problem: string | null;
 }
 
+export type CoreEndpointSetting = Exclude<EndpointSetting, { kind: "direct" }>;
+
 export interface Settings {
   endpoint: EndpointSetting;
+  core?: CoreEndpointSetting;
 }
 
 export const DEFAULT_SETTINGS: Settings = { endpoint: { kind: "local" } };
@@ -39,7 +42,7 @@ export function defaultSettings(platform: string): Settings {
   return platform === "win32" ? { endpoint: { kind: "wsl" } } : DEFAULT_SETTINGS;
 }
 
-const HUB_COMMAND = ["npx", "--yes", "bot-tavern-hub", "attach"];
+const CORE_COMMAND = ["npx", "--yes", "bot-tavern-core", "stdio"];
 
 export class SettingsError extends Error {}
 
@@ -86,64 +89,79 @@ export function parseTrustInput(raw: unknown): TrustInput {
   };
 }
 
-export function parseSettings(raw: unknown): Settings {
+function parseEndpoint(raw: unknown, allowDirect: boolean): EndpointSetting {
   if (typeof raw !== "object" || raw === null) {
-    throw new SettingsError("settings must be an object");
-  }
-  const endpoint = (raw as { endpoint?: unknown }).endpoint as Record<string, unknown> | undefined;
-  if (typeof endpoint !== "object" || endpoint === null) {
     throw new SettingsError("settings.endpoint is missing");
   }
+  const endpoint = raw as Record<string, unknown>;
   switch (endpoint.kind) {
     case "direct":
-      return { endpoint: { kind: "direct" } };
+      if (!allowDirect) {
+        throw new SettingsError("core endpoint cannot be direct");
+      }
+      return { kind: "direct" };
     case "local":
-      return { endpoint: { kind: "local" } };
+      return { kind: "local" };
     case "wsl":
       return {
-        endpoint: {
-          kind: "wsl",
-          ...(endpoint.distro === undefined ? {} : { distro: safeName(endpoint.distro, "the distro") }),
-          ...(endpoint.user === undefined ? {} : { user: safeName(endpoint.user, "the user") }),
-        },
+        kind: "wsl",
+        ...(endpoint.distro === undefined ? {} : { distro: safeName(endpoint.distro, "the distro") }),
+        ...(endpoint.user === undefined ? {} : { user: safeName(endpoint.user, "the user") }),
       };
     case "ssh":
-      return { endpoint: { kind: "ssh", host: safeName(endpoint.host, "the host") } };
+      return { kind: "ssh", host: safeName(endpoint.host, "the host") };
     case "socket":
       if (typeof endpoint.path !== "string" || !endpoint.path.startsWith("/")) {
         throw new SettingsError("the socket path must be absolute");
       }
-      return { endpoint: { kind: "socket", path: endpoint.path } };
+      return { kind: "socket", path: endpoint.path };
     case "network":
       return {
-        endpoint: {
-          kind: "network",
-          host: safeName(endpoint.host, "the host"),
-          port: portNumber(endpoint.port),
-          client: clientName(endpoint.client),
-        },
+        kind: "network",
+        host: safeName(endpoint.host, "the host"),
+        port: portNumber(endpoint.port),
+        client: clientName(endpoint.client),
       };
     default:
       throw new SettingsError("unknown endpoint kind");
   }
 }
 
-/** The hub runs where the endpoint says; `attach` starts it there when it is not running. `directSocket` is where the app's own hub listens. */
-export function toEndpoint(setting: EndpointSetting, directSocket: string, networkFor?: NetworkLookup): Endpoint {
+export function parseSettings(raw: unknown): Settings {
+  if (typeof raw !== "object" || raw === null) {
+    throw new SettingsError("settings must be an object");
+  }
+  const obj = raw as { endpoint?: unknown; core?: unknown };
+  const endpoint = parseEndpoint(obj.endpoint, true);
+  if (obj.core === undefined) {
+    return { endpoint };
+  }
+  return {
+    endpoint,
+    core: parseEndpoint(obj.core, false) as CoreEndpointSetting,
+  };
+}
+
+function commandEndpoint(
+  setting: EndpointSetting,
+  directSocket: string,
+  networkFor: NetworkLookup | undefined,
+  command: readonly string[],
+): Endpoint {
   switch (setting.kind) {
     case "direct":
       return { kind: "socket", path: directSocket };
     case "local":
-      return { kind: "spawn", command: "npx", args: HUB_COMMAND.slice(1) };
+      return { kind: "spawn", command: command[0] ?? "npx", args: command.slice(1) };
     case "wsl":
       return {
         kind: "spawn",
         command: "wsl.exe",
         // wsl.exe -e runs no shell, so a node installed through a version manager is not on PATH; a login shell finds it.
-        args: [...(setting.distro ? ["-d", setting.distro] : []), ...(setting.user ? ["-u", setting.user] : []), "-e", "bash", "-lc", `exec ${HUB_COMMAND.join(" ")}`],
+        args: [...(setting.distro ? ["-d", setting.distro] : []), ...(setting.user ? ["-u", setting.user] : []), "-e", "bash", "-lc", `exec ${command.join(" ")}`],
       };
     case "ssh":
-      return { kind: "spawn", command: "ssh", args: ["-T", "-o", "BatchMode=yes", setting.host, ...HUB_COMMAND] };
+      return { kind: "spawn", command: "ssh", args: ["-T", "-o", "BatchMode=yes", setting.host, ...command] };
     case "socket":
       return { kind: "socket", path: setting.path };
     case "network": {
@@ -154,4 +172,16 @@ export function toEndpoint(setting: EndpointSetting, directSocket: string, netwo
       return { kind: "noise", host: setting.host, port: setting.port, hubKey: trusted.hubKey, identity: trusted.identity, name: setting.client };
     }
   }
+}
+
+const HUB_COMMAND = ["npx", "--yes", "bot-tavern-hub", "attach"];
+
+/** The hub runs where the endpoint says; `attach` starts it there when it is not running. `directSocket` is where the app's own hub listens. */
+export function toEndpoint(setting: EndpointSetting, directSocket: string, networkFor?: NetworkLookup): Endpoint {
+  return commandEndpoint(setting, directSocket, networkFor, HUB_COMMAND);
+}
+
+/** Builds a client endpoint targeting a standalone Core server instead of a chat daemon. */
+export function toCoreEndpoint(setting: CoreEndpointSetting, networkFor?: NetworkLookup): Endpoint {
+  return commandEndpoint(setting, "", networkFor, CORE_COMMAND);
 }
