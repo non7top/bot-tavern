@@ -3,8 +3,8 @@ import {
   mixedProjects,
   type AgentRoles,
   type ChatMessage,
-  type EventMap,
-  type EventName,
+  type ChatEventMap,
+  type ChatEventName,
   DEFAULT_HUB_SETTINGS,
   type HubSettings,
   isEmoji,
@@ -28,7 +28,7 @@ import type { CustomRoom } from "./rooms.js";
 import { type InboundFacts, procParent, type Resolution, resolveSender } from "./sender.js";
 import { HUB_VERSION } from "./version.js";
 
-export type HubEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[EventName];
+export type HubEvent = { [K in ChatEventName]: { name: K; params: ChatEventMap[K] } }[ChatEventName];
 
 export class HubError extends Error {
   constructor(

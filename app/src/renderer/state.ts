@@ -127,6 +127,8 @@ function applyEvent(state: AppState, name: EventName, params: unknown): AppState
         rooms: state.rooms.map((room) => (room.id === roomId ? { ...room, paused: true, remainingTurns: 0 } : room)),
       };
     }
+    default:
+      return state;
   }
 }
 
