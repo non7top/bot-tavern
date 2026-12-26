@@ -1,27 +1,28 @@
 import {
+  AGENT_FRAMES,
   mixedProjects,
   type AgentRoles,
   type ChatMessage,
   type EventMap,
   type EventName,
-  HUB_PEER_NAME,
   DEFAULT_HUB_SETTINGS,
   type HubSettings,
   isEmoji,
+  joinPayload,
   MAX_ROOM_TITLE_LENGTH,
   MAX_RULES_LENGTH,
   type MessageAction,
   type PeerInfo,
-  replaceFileMarkers,
-  replaceReactionMarkers,
+  type PayloadFrame,
   type Room,
   type RulesInfo,
   type Sender,
+  splitPayload,
   USER_HANDLE,
 } from "@bot-tavern/protocol";
 import { Journal, type RoomState, Router, stripForgedHeader, type Transport } from "@bot-tavern/hub-core";
 import { FileRefused, keepFile, readKept, saveFile } from "./files.js";
-import { DEFAULT_RULES, FILE_RULE, PreludeTransport, REACT_RULE } from "./prelude.js";
+import { DEFAULT_RULES, FILE_RULE, PreludeTransport, PROTOCOL_RULE } from "./prelude.js";
 import { Registry, type RegistryChange, type ScannedSession } from "./registry.js";
 import type { CustomRoom } from "./rooms.js";
 import { type InboundFacts, procParent, type Resolution, resolveSender } from "./sender.js";
@@ -100,7 +101,7 @@ export class Hub {
       options.transport,
       (peer) => this.registry.findByPid(peer.pid)?.room.snapshot().peers ?? [],
       () => this.customRules ?? DEFAULT_RULES,
-      options.filesDir ? `${FILE_RULE}\n${REACT_RULE}` : REACT_RULE,
+      [PROTOCOL_RULE, ...(options.filesDir ? [FILE_RULE] : [])].join("\n"),
     );
     this.router = new Router(
       this.journal,
@@ -153,12 +154,12 @@ export class Hub {
       await this.refresh();
       resolution = resolveSender(frame, this.registry, this.options.selfPid, parentOf);
     }
-    const reacted = this.reacted(this.attached(frame.text, resolution) ?? stripForgedHeader(frame.text), resolution);
+    const handled = this.handlePayload(stripForgedHeader(frame.text), resolution);
     const message = await this.router.handle(resolution.room, {
       sender: resolution.sender,
       peerPid: frame.peerPid,
       text: frame.text,
-      ...reacted,
+      ...handled,
     });
     if (message.state === "quarantined" && resolution.sender.trust === "claimed" && resolution.room) {
       await this.noticeClaimedSender(resolution.room, resolution.sender.handle);
@@ -200,34 +201,71 @@ export class Hub {
     this.journal.setReaction(message.id, by, emoji, active);
     const { sessionId } = message.sender;
     if (active && sessionId) {
-      const excerpt = message.content.replace(/\s+/g, " ").slice(0, 80);
-      this.transport.remark(sessionId, `[Reaction] ${by} reacted ${emoji} to your message "${excerpt}"`);
+      this.transport.remark(sessionId, { type: "reaction", id: message.ref ?? 0, by, emoji });
     }
     const updated = this.journal.get(message.id) ?? message;
     this.emit({ name: "message_updated", params: { message: updated } });
     return updated;
   }
 
-  /** Applies the reactions a verified agent wrote and takes their markers out of what gets routed. */
-  private reacted(content: string, { sender, room }: Resolution): { content: string; reactionOnly: boolean } {
+  /**
+   * Acts on the payload block of a verified agent's message: acks, reactions and attached files. A message
+   * that is only acks and reactions is silent; one the hub could not act on stays visible.
+   */
+  private handlePayload(content: string, { sender, room }: Resolution): { content: string; silent?: "reaction" | "receipt" } {
     if (!room || sender.trust !== "verified") {
-      return { content, reactionOnly: false };
+      return { content };
     }
-    let applied = 0;
-    const rest = replaceReactionMarkers(content, (emoji, handle, marker) => {
-      const target = handle === sender.handle ? null : this.journal.latestFrom(room.id, handle);
-      // One that cannot be applied stays in the message, where it can be seen.
-      if (!target || !isEmoji(emoji)) {
-        return marker;
+    const { body, frames } = splitPayload(content);
+    const kept: PayloadFrame[] = [];
+    const acked: number[] = [];
+    let visible = body !== "";
+    for (const frame of frames) {
+      // The hub's own frames mean nothing coming from an agent.
+      if (!AGENT_FRAMES.has(frame.type)) {
+        continue;
       }
-      this.setReaction(target, sender.handle, emoji, true);
-      applied += 1;
-      return "";
-    }).trim();
-    if (applied === 0) {
-      return { content, reactionOnly: false };
+      if (frame.type === "file" || frame.type === "consensus") {
+        kept.push(frame.type === "file" ? this.attach(room.id, frame.path) : frame);
+        visible = true;
+        continue;
+      }
+      kept.push(frame);
+      if (frame.type === "ack") {
+        acked.push(...frame.ids);
+        continue;
+      }
+      if (frame.type !== "react") {
+        continue;
+      }
+      const target = this.journal.byRef(room.id, frame.id);
+      if (target && target.sender.handle !== sender.handle && isEmoji(frame.emoji)) {
+        this.setReaction(target, sender.handle, frame.emoji, true);
+      } else {
+        visible = true;
+      }
     }
-    return rest === "" ? { content, reactionOnly: true } : { content: rest, reactionOnly: false };
+    // A reply confirms everything that reached its writer; a bare payload only what it names.
+    const confirmed = visible ? this.journal.confirm(room.id, sender.handle) : acked.length > 0 ? this.journal.confirm(room.id, sender.handle, acked) : [];
+    for (const id of confirmed) {
+      const message = this.journal.get(id);
+      if (message) {
+        this.emit({ name: "message_updated", params: { message } });
+      }
+    }
+    const routed = frames.length > 0 ? joinPayload(body, kept) : content;
+    if (visible || kept.length === 0) {
+      return { content: routed };
+    }
+    return { content: routed, silent: acked.length > 0 ? "receipt" : "reaction" };
+  }
+
+  private attach(roomId: string, source: string): PayloadFrame {
+    try {
+      return { type: "file", path: this.files((dir) => keepFile(dir, roomId, source)) };
+    } catch (error) {
+      return { type: "file", path: source, error: error instanceof Error ? error.message : "it could not be read" };
+    }
   }
 
   putFile(roomId: string, name: string, data: string): string {
@@ -249,22 +287,6 @@ export class Hub {
     } catch (error) {
       throw error instanceof FileRefused ? new HubError(ERR_INVALID, error.message) : error;
     }
-  }
-
-  /** Copies the files a verified agent attached and points its message at the copies. */
-  private attached(text: string, { sender, room }: Resolution): string | undefined {
-    const dir = this.options.filesDir;
-    if (!dir || !room || sender.trust !== "verified") {
-      return undefined;
-    }
-    return replaceFileMarkers(stripForgedHeader(text), (source) => {
-      try {
-        return `[file: ${keepFile(dir, room.id, source)}]`;
-      } catch (error) {
-        const reason = error instanceof FileRefused ? error.message : "it could not be read";
-        return `[file not attached: ${source} (${reason})]`;
-      }
-    });
   }
 
   createRoom(title: string): Room {
@@ -471,18 +493,24 @@ export class Hub {
     const { peer } = change;
     if (change.kind === "renamed") {
       for (const member of room?.peers.values() ?? []) {
-        this.transport.note(member.sessionId, `[Room update] @${change.was} is now @${peer.handle}.`);
+        this.transport.note(member.sessionId, { type: "room", event: "renamed", who: peer.handle, was: change.was });
       }
       return;
     }
-    const project = mixedProjects([peer, ...(room?.peers.values() ?? [])]) ? `, project ${peer.project}` : "";
-    const line =
+    const frame: PayloadFrame =
       change.kind === "joined"
-        ? `[Room update] @${peer.handle} joined the room (${peer.agent}${project}${peer.rolePrompt ? `: ${peer.rolePrompt}` : ""}).`
-        : `[Room update] @${peer.handle} left the room.`;
+        ? {
+            type: "room",
+            event: "joined",
+            who: peer.handle,
+            agent: peer.agent,
+            ...(mixedProjects([peer, ...(room?.peers.values() ?? [])]) && { project: peer.project }),
+            ...(peer.rolePrompt && { role: peer.rolePrompt }),
+          }
+        : { type: "room", event: "left", who: peer.handle };
     for (const other of room?.peers.values() ?? []) {
       if (other.sessionId !== peer.sessionId) {
-        this.transport.note(other.sessionId, line);
+        this.transport.note(other.sessionId, frame);
       }
     }
   }
@@ -499,7 +527,7 @@ export class Hub {
     if (!peer) {
       return;
     }
-    const text = `[From: ${HUB_PEER_NAME} -> @${handle}] your last message could not be verified and is waiting for the user to review it.`;
+    const text = joinPayload("", [{ type: "notice", text: "your last message could not be verified and is waiting for the user to review it." }]);
     try {
       await this.transport.send(peer, text);
     } catch {

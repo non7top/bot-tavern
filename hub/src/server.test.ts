@@ -6,6 +6,7 @@ import type { PeerInfo } from "@bot-tavern/protocol";
 import type { Transport } from "@bot-tavern/hub-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { until } from "../test/support.js";
+import { brief } from "./brief.testing.js";
 import { Hub } from "./hub.js";
 import type { ScannedSession } from "./registry.js";
 import { HubServer } from "./server.js";
@@ -129,7 +130,7 @@ describe("rpc", () => {
     const reply = await sender.call("send_message", { roomId: ROOM, text: "hello there" });
     expect(typeof (reply.result as { messageId: string }).messageId).toBe("string");
     await until(() => watcher.notifications("message_created").length > 0, "the event on the other client");
-    expect(transport.sent.at(-1)).toContain("[From: user -> @all] hello there");
+    expect(brief(String(transport.sent.at(-1)))).toContain("[From: user -> @all] hello there");
   });
 
   it("accepts the current protocol version on authenticate and refuses another", async () => {

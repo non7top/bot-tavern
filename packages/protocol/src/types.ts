@@ -18,7 +18,7 @@ export interface Sender {
 }
 
 /** Every received message ends in exactly one settled state; none is deleted. "received" is the journaled-but-not-yet-routed state. */
-export type MessageState = "received" | "routed" | "held" | "failed" | "quarantined" | "archived" | "reaction";
+export type MessageState = "received" | "routed" | "held" | "failed" | "quarantined" | "archived" | "reaction" | "receipt";
 
 export interface PeerInfo {
   handle: string;
@@ -72,7 +72,7 @@ export interface Room {
 }
 
 /** `queued`: kept for the peer's next delivery, because the message was not for it and batching is on. */
-export type DeliveryStatus = "pending" | "queued" | "delivered" | "failed";
+export type DeliveryStatus = "pending" | "queued" | "delivered" | "confirmed" | "failed";
 
 export interface Delivery {
   handle: string;
@@ -89,6 +89,8 @@ export interface Reaction {
 
 export interface ChatMessage {
   id: string;
+  /** The short number agents name it by. */
+  ref?: number;
   roomId: string;
   sender: Sender;
   target: string;

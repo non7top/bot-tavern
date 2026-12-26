@@ -5,6 +5,8 @@ import { deliveryMark, deliveryRows, outboxMark } from "./delivery.js";
 const message = (state: ChatMessage["state"], statuses: string[]): ChatMessage =>
   ({
     state,
+    content: "",
+    target: "all",
     deliveries: statuses.map((status, i) => ({ handle: `a${i}`, status, attempts: 1, error: null })),
   }) as unknown as ChatMessage;
 
@@ -47,7 +49,16 @@ describe("deliveryMark", () => {
   });
 
   it("says how many agents got it", () => {
-    expect(deliveryMark(message("routed", ["delivered", "delivered"]))).toEqual({ text: "delivered 2 of 2", tone: "ok" });
+    expect(deliveryMark(message("routed", ["delivered", "delivered"]))).toEqual({ text: "\u2713", tone: "sent", label: "delivered 2 of 2" });
+  });
+
+  it("turns into two ticks once everyone it was for has confirmed", () => {
+    const sent = (target: string, statuses: string[], content = "hi") => deliveryMark({ ...message("routed", statuses), target, content })?.tone;
+    expect(sent("all", ["confirmed", "confirmed"])).toBe("confirmed");
+    expect(sent("all", ["confirmed", "delivered"])).toBe("sent");
+    expect(sent("a0", ["confirmed", "delivered"])).toBe("confirmed");
+    expect(sent("a0", ["confirmed", "delivered"], "@a0 and @a1")).toBe("sent");
+    expect(sent("user", ["delivered"])).toBe("sent");
   });
 
   it("counts queued, held and failed deliveries", () => {

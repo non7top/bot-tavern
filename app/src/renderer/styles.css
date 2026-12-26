@@ -962,3 +962,30 @@ button.mark {
   border-color: #1b4f9c;
   background: #fff;
 }
+
+.message .mark.ticks {
+  padding: 0 2px;
+  border: 0;
+  font-size: 11px;
+  letter-spacing: -3px;
+}
+
+.message .mark.sent {
+  color: #5b6270;
+}
+
+.message .mark.confirmed {
+  color: #1668c7;
+}
+
+.payload {
+  margin-top: 6px;
+  color: #3a4150;
+  font-size: 12px;
+}
+
+.payload pre {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
