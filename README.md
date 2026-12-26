@@ -91,4 +91,24 @@ See [AGENTS.md](AGENTS.md) for the rules, layout and CI.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Attribution & Prior Art
+
+This section is a request. It does not alter the license: [LICENSE](LICENSE) is the verbatim text of the license it names, and that text applies.
+
+The core concept, architecture, and workflow design behind this project were
+originally conceived and designed by Vladimir Berezhnoy <non7top@gmail.com>
+(https://github.com/non7top).
+If you build upon these ideas, create a derivative implementation, or
+incorporate this workflow into another tool, please include a credit in your
+project's README, release notes, or prior art section:
+
+> Inspired by prior work by Vladimir Berezhnoy (https://github.com/non7top)
+
+### Reciprocal Credit
+
+I strive to give proper credit to the tools, patterns, and prior art that
+inspire my own work. If you notice any missing or incomplete attribution in this
+project, please open an issue or reach out directly at non7top@gmail.com so I
+can promptly correct it.

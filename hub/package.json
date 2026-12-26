@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The bot-tavern hub daemon: joins the agents' peer-messaging network as one peer and routes room messages.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
