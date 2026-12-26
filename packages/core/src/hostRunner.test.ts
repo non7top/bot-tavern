@@ -17,7 +17,7 @@ describe("buildHostCommand", () => {
     const ssh = buildHostCommand({ kind: "ssh", host: "box", port: 2222 }, "agent-session-grep", ["--robot", "search", "it's $(here)"]);
     expect(ssh).toEqual({
       command: "ssh",
-      args: ["-p", "2222", "box", `'agent-session-grep' '--robot' 'search' 'it'\\''s $(here)'`],
+      args: ["-T", "-o", "BatchMode=yes", "-p", "2222", "box", `'agent-session-grep' '--robot' 'search' 'it'\\''s $(here)'`],
     });
   });
 

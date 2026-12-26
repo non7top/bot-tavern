@@ -12,10 +12,10 @@ describe("asgCommand", () => {
 
   it("keeps arguments positional for wsl and quotes them for ssh", () => {
     const wsl = asgCommand({ kind: "wsl", distro: "dev" }, search);
-    expect(wsl.args.slice(0, 6)).toEqual(["-d", "dev", "-e", "bash", "-lc", 'exec agent-session-grep "$@"']);
+    expect(wsl.args.slice(0, 6)).toEqual(["-d", "dev", "-e", "bash", "-lc", "exec 'agent-session-grep' \"$@\""]);
     expect(wsl.args).toContain("it's $(here)");
     const ssh = asgCommand({ kind: "ssh", host: "box" }, search);
-    expect(ssh.args).toContain("'it'\\''s $(here)'");
+    expect(ssh.args.at(-1)).toContain("'it'\\''s $(here)'");
   });
 });
 
