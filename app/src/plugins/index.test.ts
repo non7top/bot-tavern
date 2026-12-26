@@ -2,7 +2,7 @@ import { GLOBAL_PROJECT_ID, type Project, type Room, type ServerCapabilities } f
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CAPABILITIES, initialState } from "../renderer/state.js";
 import type { Store } from "../renderer/store.js";
-import { type ContextPeer, createPluginContext, loadEnabled } from "./index.js";
+import { type ContextPeer, createPluginContext, loadEnabled, saveEnabled } from "./index.js";
 
 const peer = (sessionId: string, handle: string): ContextPeer => ({
   handle,
@@ -129,9 +129,16 @@ describe("plugins contract", () => {
     expect(store.loadPluginData).toHaveBeenCalledWith("history", GLOBAL_PROJECT_ID);
   });
 
-  it("loads empty list when no storage entry exists and none are defaultEnabled yet", () => {
-    expect(loadEnabled({ getItem: () => null })).toEqual([]);
-    expect(loadEnabled({ getItem: () => "{bad" })).toEqual([]);
-    expect(loadEnabled({ getItem: () => '["asg"]' })).toEqual(["asg"]);
+  it("loads defaultEnabled plugins on fresh, upgraded, or damaged storage and respects explicit saves", () => {
+    expect(loadEnabled({ getItem: () => null })).toEqual(["chats"]);
+    expect(loadEnabled({ getItem: () => "{bad" })).toEqual(["chats"]);
+    // Upgrade from before defaultEnabled plugins existed adds chats automatically.
+    expect(loadEnabled({ getItem: (k) => (k === "bot-tavern.plugins" ? "[]" : null) })).toEqual(["chats"]);
+    expect(loadEnabled({ getItem: (k) => (k === "bot-tavern.plugins" ? '["asg"]' : null) })).toEqual(["chats", "asg"]);
+
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    saveEnabled(storage, ["asg"]);
+    expect(loadEnabled(storage)).toEqual(["asg"]);
   });
 });

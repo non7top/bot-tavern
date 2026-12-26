@@ -179,6 +179,109 @@ button:disabled {
   text-transform: uppercase;
 }
 
+.new-project {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 16px 4px;
+}
+
+.project-form-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.project-group {
+  margin-bottom: 6px;
+}
+
+.project-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 16px;
+}
+
+.project-header.active {
+  background: var(--control);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.project-select {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  text-align: left;
+}
+
+.project-select small {
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.project-actions button {
+  font-size: 11px;
+  padding: 2px 5px;
+}
+
+.project-rename {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px;
+}
+
+.project-rename input {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-rooms .room {
+  padding-left: 26px;
+}
+
+.new-project-room {
+  margin: 2px 16px 6px 26px;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+.plugin-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 16px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.plugin-tab {
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: none;
+  color: var(--muted);
+  padding: 6px 12px;
+}
+
+.plugin-tab.active {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--line);
+}
+
 .room.unassigned .room-title {
   color: var(--warn);
 }

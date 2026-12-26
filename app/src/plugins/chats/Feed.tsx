@@ -1,14 +1,14 @@
 import { type ChatMessage, mixedProjects, parseMention, type PeerInfo, splitPayload } from "@bot-tavern/protocol";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { agentLook, peerDetails } from "./agents.js";
-import { keptPaths } from "./attachments.js";
-import { type DeliveryMark, deliveryMark, deliveryRows, outboxMark } from "./delivery.js";
+import { agentLook, peerDetails } from "../../renderer/agents.js";
+import { keptPaths } from "../../renderer/attachments.js";
+import { type DeliveryMark, deliveryMark, deliveryRows, outboxMark } from "../../renderer/delivery.js";
+import { MessageMarkdown, mentionsUser } from "../../renderer/Markdown.js";
+import { Payload } from "../../renderer/Payload.js";
+import { nearBottom } from "../../renderer/scroll.js";
+import type { QueuedMessage } from "../../renderer/state.js";
 import { FileButton } from "./FileButton.js";
-import { MessageMarkdown, mentionsUser } from "./Markdown.js";
-import { Payload } from "./Payload.js";
 import { Reactions } from "./Reactions.js";
-import { nearBottom } from "./scroll.js";
-import type { QueuedMessage } from "./state.js";
 
 interface FeedProps {
   messages: ChatMessage[];

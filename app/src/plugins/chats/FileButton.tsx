@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fileName, fromBase64 } from "./attachments.js";
+import { fileName, fromBase64 } from "../../renderer/attachments.js";
 
 /** Asks the hub for the file and hands it to the system's save dialog. */
 export function FileButton({ path }: { path: string }) {
