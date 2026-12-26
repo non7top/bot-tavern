@@ -95,7 +95,7 @@ Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Attribution & Prior Art
 
-This section is a request. It does not alter the license: [LICENSE](LICENSE) is the verbatim text of the license it names, and that text applies.
+This section is a request. It does not alter the license: the official published text of the license named in [LICENSE](LICENSE) applies verbatim.
 
 The core concept, architecture, and workflow design behind this project were
 originally conceived and designed by Vladimir Berezhnoy <non7top@gmail.com>
