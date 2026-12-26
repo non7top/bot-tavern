@@ -93,4 +93,20 @@ See [AGENTS.md](AGENTS.md) for the rules, layout and CI.
 
 Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-If you use, fork or build on bot-tavern, please credit the [bot-tavern project](https://github.com/non7top/bot-tavern). Redistributions have to keep the NOTICE file.
+## Attribution & Prior Art
+
+The core concept, architecture, and workflow design behind this project were
+originally conceived and designed by Vladimir Berezhnoy <non7top@gmail.com>
+(https://github.com/non7top).
+If you build upon these ideas, create a derivative implementation, or
+incorporate this workflow into another tool, please include a credit in your
+project's README, release notes, or prior art section:
+
+> Inspired by prior work by Vladimir Berezhnoy (https://github.com/non7top)
+
+### Reciprocal Credit
+
+I strive to give proper credit to the tools, patterns, and prior art that
+inspire my own work. If you notice any missing or incomplete attribution in this
+project, please open an issue or reach out directly at non7top@gmail.com so I
+can promptly correct it.
