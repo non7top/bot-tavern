@@ -39,7 +39,8 @@ interface Integration {
   readonly machine: string;
   readonly client: ChatClientLike;
   rooms: Room[];
-  hadConnected: boolean;
+  state: ConnectionState;
+  detail?: string;
 }
 
 type ForwardedMethod = Exclude<ChatCommandName, "authenticate" | "ping">;
@@ -136,10 +137,11 @@ export class ChatPool implements ChatBridge {
       machine,
       client,
       rooms: [],
-      hadConnected: false,
+      state: client.state,
     };
     this.integrations.set(machine, entry);
     this.wire(entry);
+    this.emitState(entry);
     await client.start();
   }
 
@@ -159,6 +161,14 @@ export class ChatPool implements ChatBridge {
       }
     }
     return merged;
+  }
+
+  listChatStates() {
+    return [...this.integrations.values()].map((entry) => ({
+      machine: entry.machine,
+      state: entry.state,
+      ...(entry.detail !== undefined ? { detail: entry.detail } : {}),
+    }));
   }
 
   async call<K extends ForwardedMethod>(method: K, rawParams: CommandMap[K]["params"]): Promise<CommandMap[K]["result"]> {
@@ -243,23 +253,30 @@ export class ChatPool implements ChatBridge {
         );
         this.core.emit("room_paused", { ...params, machine: entry.machine });
       }),
-      entry.client.onState((state) => {
+      entry.client.onState((state, detail) => {
+        entry.state = state;
+        entry.detail = detail;
+        this.emitState(entry);
         if (state === "connected") {
-          const isReconnect = entry.hadConnected;
-          entry.hadConnected = true;
-          void this.syncOnConnect(entry, isReconnect).catch((error) => this.onError(entry.machine, error));
+          void this.syncOnConnect(entry).catch((error) => this.onError(entry.machine, error));
         }
       }),
     );
   }
 
-  private async syncOnConnect(entry: Integration, isReconnect: boolean): Promise<void> {
+  private emitState(entry: Integration): void {
+    this.core.emit("chat_state_changed", {
+      machine: entry.machine,
+      state: entry.state,
+      ...(entry.detail !== undefined ? { detail: entry.detail } : {}),
+    });
+  }
+
+  private async syncOnConnect(entry: Integration): Promise<void> {
     const { rooms } = await entry.client.call("list_rooms", {});
     this.applyRooms(entry, rooms);
     this.core.emit("rooms_snapshot", { rooms: this.listRooms() });
-    if (isReconnect) {
-      this.core.emit("chat_resync", { machine: entry.machine });
-    }
+    this.core.emit("chat_resync", { machine: entry.machine });
   }
 
   private applyRooms(entry: Integration, rooms: readonly Room[]): void {

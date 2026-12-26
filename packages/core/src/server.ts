@@ -188,6 +188,9 @@ export class CoreServer {
     if (rooms.length > 0 || this.core.capabilities().chat) {
       write(JSON.stringify({ jsonrpc: "2.0", method: "rooms_snapshot", params: { rooms } }));
     }
+    for (const chatState of this.core.listChatStates()) {
+      write(JSON.stringify({ jsonrpc: "2.0", method: "chat_state_changed", params: chatState }));
+    }
     return {
       onLine: (line) => void this.handleLine(peer, line),
       onClose: () => void this.peers.delete(peer),

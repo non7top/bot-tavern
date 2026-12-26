@@ -16,6 +16,7 @@ export type CoreEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[E
 
 export interface ChatBridge {
   listRooms(): Room[];
+  listChatStates?(): EventMap["chat_state_changed"][];
   call<K extends Exclude<ChatCommandName, "authenticate" | "ping">>(
     method: K,
     params: CommandMap[K]["params"],
@@ -81,6 +82,10 @@ export class Core {
 
   listRooms(): Room[] {
     return this.chatBridge?.listRooms() ?? [];
+  }
+
+  listChatStates(): EventMap["chat_state_changed"][] {
+    return this.chatBridge?.listChatStates?.() ?? [];
   }
 
   addProject(input: { path: string; title?: string; machine?: string }): Project {

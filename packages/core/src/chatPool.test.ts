@@ -25,7 +25,7 @@ class MemoryTransport implements Transport {
 function makeFakeChatClient(initialRooms: Room[]): {
   client: ChatClientLike;
   emit: (name: string, params: unknown) => void;
-  setState: (state: "connecting" | "connected" | "disconnected" | "stopped") => void;
+  setState: (state: "connecting" | "connected" | "disconnected" | "stopped", detail?: string) => void;
   addMessage: (roomId: string, text: string, createdAt: number) => void;
   calls: Array<{ method: string; params: unknown }>;
 } {
@@ -33,14 +33,14 @@ function makeFakeChatClient(initialRooms: Room[]): {
   let rooms = initialRooms.map((r) => ({ ...r }));
   const messages = new Map<string, Array<Record<string, unknown>>>();
   const events = new Map<string, Set<(params: unknown) => void>>();
-  const stateHandlers = new Set<(s: "connecting" | "connected" | "disconnected" | "stopped") => void>();
+  const stateHandlers = new Set<(s: "connecting" | "connected" | "disconnected" | "stopped", detail?: string) => void>();
   const calls: Array<{ method: string; params: unknown }> = [];
   let seq = 1;
 
-  const setState = (next: "connecting" | "connected" | "disconnected" | "stopped") => {
+  const setState = (next: "connecting" | "connected" | "disconnected" | "stopped", detail?: string) => {
     state = next;
     for (const h of stateHandlers) {
-      h(next);
+      h(next, detail);
     }
   };
   const emit = (name: string, params: unknown) => {
@@ -227,7 +227,9 @@ describe("ChatPool integration", () => {
     expect(firstList.messages.some((m) => m.content === "hello from core" && m.machine === "linux")).toBe(true);
 
     // Simulate chat integration restart + message written during downtime -> emits chat_resync (not flooded message_created).
+    expect(resyncs).toContain("linux");
     replayedEvents.length = 0;
+    resyncs.length = 0;
     await server.close();
     const journal2 = new Journal(path.join(dir, "journal.db"));
     journal2.close();
@@ -327,5 +329,47 @@ describe("ChatPool integration", () => {
     expect(createdEvents).toEqual([]);
 
     expect(PROTOCOL_VERSION).toBe(1);
+  });
+
+  it("emits initial and live chat_state_changed events and chat_resync on async first connect", async () => {
+    const dir = tempDir();
+    const fake = makeFakeChatClient([emptyRoom("/work/first", "first")]);
+    let resolveConnect!: () => void;
+    const origStart = fake.client.start.bind(fake.client);
+    fake.client.start = () =>
+      new Promise<void>((resolve) => {
+        resolveConnect = async () => {
+          await origStart();
+          resolve();
+        };
+      });
+
+    const core = new Core({
+      projectsPath: path.join(dir, "projects.json"),
+      pluginDataDir: path.join(dir, "plugin-data"),
+    });
+    const pool = new ChatPool(core, { makeClient: () => fake.client });
+    cleanups.push(() => pool.stop());
+    const pendingAdd = pool.add({ machine: "local", endpoint: { kind: "socket", path: "/unused" } });
+
+    const states: Array<{ machine: string; state: string; detail?: string }> = [];
+    const resyncs: string[] = [];
+    const appClient = new CoreInProcessClient(core);
+    cleanups.push(() => appClient.stop());
+    appClient.on("chat_state_changed", (s) => states.push(s));
+    appClient.on("chat_resync", (r) => resyncs.push(r.machine));
+    await appClient.start();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(states).toContainEqual({ machine: "local", state: "disconnected" });
+    fake.setState("disconnected", "ssh refused");
+    expect(states.at(-1)).toEqual({ machine: "local", state: "disconnected", detail: "ssh refused" });
+
+    resolveConnect();
+    await pendingAdd;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(states.at(-1)).toEqual({ machine: "local", state: "connected", detail: undefined });
+    expect(resyncs).toContain("local");
   });
 });
