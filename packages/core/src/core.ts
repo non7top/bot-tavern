@@ -1,0 +1,117 @@
+import type {
+  ChatCommandMap,
+  ChatCommandName,
+  EventMap,
+  EventName,
+  PluginDataEntry,
+  Project,
+  ServerCapabilities,
+} from "@bot-tavern/protocol";
+import { CoreError, ERR_UNAVAILABLE } from "./errors.js";
+import { PluginDataStore } from "./pluginData.js";
+import { ProjectStore } from "./projects.js";
+
+export type CoreEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[EventName];
+
+export interface ChatBridge {
+  call<K extends Exclude<ChatCommandName, "authenticate" | "ping">>(
+    method: K,
+    params: ChatCommandMap[K]["params"],
+  ): Promise<ChatCommandMap[K]["result"]>;
+}
+
+export interface CoreOptions {
+  projectsPath?: string;
+  pluginDataDir?: string;
+  version?: string;
+  capabilities?: Partial<ServerCapabilities>;
+  now?: () => number;
+}
+
+/** Platform-neutral core server holding projects, plugin data, capabilities, and optional downstream bridges. */
+export class Core {
+  readonly projects: ProjectStore;
+  readonly pluginData: PluginDataStore;
+  readonly version: string;
+  private readonly listeners = new Set<(event: CoreEvent) => void>();
+  private readonly now: () => number;
+  private baseCapabilities: ServerCapabilities;
+  private chatBridge: ChatBridge | null = null;
+
+  constructor(options: CoreOptions = {}) {
+    this.projects = new ProjectStore(options.projectsPath);
+    this.pluginData = new PluginDataStore(options.pluginDataDir);
+    this.version = options.version ?? "0.0.0";
+    this.now = options.now ?? Date.now;
+    this.baseCapabilities = {
+      projects: true,
+      pluginData: true,
+      chat: false,
+      hostRunner: false,
+      launcher: false,
+      ...options.capabilities,
+    };
+  }
+
+  capabilities(): ServerCapabilities {
+    return { ...this.baseCapabilities, chat: this.chatBridge !== null || this.baseCapabilities.chat };
+  }
+
+  setChatBridge(bridge: ChatBridge | null): void {
+    this.chatBridge = bridge;
+  }
+
+  subscribe(listener: (event: CoreEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  emit<K extends EventName>(name: K, params: EventMap[K]): void {
+    const event = { name, params } as CoreEvent;
+    for (const listener of this.listeners) {
+      listener(event);
+    }
+  }
+
+  listProjects(): Project[] {
+    return this.projects.list(false);
+  }
+
+  addProject(input: { path: string; title?: string; machine?: string }): Project {
+    const project = this.projects.add(input, this.now());
+    this.emit("projects_snapshot", { projects: this.listProjects() });
+    return project;
+  }
+
+  renameProject(projectId: string, title: string): Project {
+    const project = this.projects.rename(projectId, title);
+    this.emit("projects_snapshot", { projects: this.listProjects() });
+    return project;
+  }
+
+  removeProject(projectId: string): Project {
+    const project = this.projects.archive(projectId);
+    this.emit("projects_snapshot", { projects: this.listProjects() });
+    return project;
+  }
+
+  getPluginData(pluginId: string, projectId: string): PluginDataEntry | null {
+    return this.pluginData.get(pluginId, projectId);
+  }
+
+  setPluginData(pluginId: string, projectId: string, data: unknown, expectedRevision: number): PluginDataEntry {
+    const entry = this.pluginData.set(pluginId, projectId, data, expectedRevision, this.now());
+    this.emit("plugin_data_updated", { entry });
+    return entry;
+  }
+
+  forwardChat<K extends Exclude<ChatCommandName, "authenticate" | "ping">>(
+    method: K,
+    params: ChatCommandMap[K]["params"],
+  ): Promise<ChatCommandMap[K]["result"]> {
+    if (!this.chatBridge) {
+      throw new CoreError(ERR_UNAVAILABLE, "no chat integration connected");
+    }
+    return this.chatBridge.call(method, params);
+  }
+}
