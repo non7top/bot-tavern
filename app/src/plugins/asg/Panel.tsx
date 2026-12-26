@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import type { AsgReply, AsgRequest, SearchHit, SessionContext, SessionSummary } from "./shared.js";
+import type { PluginPanelProps } from "../index.js";
+import {
+  type AsgReply,
+  type AsgRequest,
+  filterHitsByProject,
+  filterSessionsByProject,
+  type SearchHit,
+  type SessionContext,
+  type SessionSummary,
+} from "./shared.js";
 
 const scrollToHit = (element: HTMLElement | null) => element?.scrollIntoView({ block: "center" });
 
-export function AsgPanel() {
+export function AsgPanel({ context }: PluginPanelProps) {
   const [query, setQuery] = useState("");
   const [searched, setSearched] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
@@ -11,16 +20,30 @@ export function AsgPanel() {
   const [recent, setRecent] = useState<SessionSummary[]>([]);
   const [recentCursor, setRecentCursor] = useState<string | null>(null);
   const [session, setSession] = useState<{ context: SessionContext; hit: string | null } | null>(null);
+  const [allProjects, setAllProjects] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const latest = useRef(0);
+  const sessionDirs = useRef(new Map<string, string | null>());
+
+  const projectId = context?.project?.id ?? null;
+  const projectPath = context?.project?.path ?? null;
+  const machine = context?.project?.machine;
+  const unavailableOverNetwork = Boolean(context?.capabilities.projects && !context.capabilities.hostRunner);
+
+  const invokeHost = (op: string, payload: unknown): Promise<AsgReply> => {
+    if (context) {
+      return context.invokeHost<AsgReply>(op, payload);
+    }
+    return window.tavern.pluginInvoke("asg", op, payload) as Promise<AsgReply>;
+  };
 
   const ask = (request: AsgRequest, done: (reply: Extract<AsgReply, { ok: true }>) => void) => {
     const token = ++latest.current;
     setBusy(true);
     setNote(null);
-    (window.tavern
-      .pluginInvoke("asg", request.op, request) as Promise<AsgReply>)
+    const payload = machine ? { ...request, machine } : request;
+    invokeHost(request.op, payload)
       .then((reply) => {
         if (token !== latest.current) {
           return;
@@ -50,17 +73,37 @@ export function AsgPanel() {
   const list = (from: string | null) =>
     ask({ op: "sessions", ...(from ? { cursor: from } : {}) }, (reply) => {
       const found = (reply.data as { sessions: SessionSummary[] }).sessions;
+      for (const item of found) {
+        sessionDirs.current.set(item.id, item.working_directory);
+      }
       setSession(null);
       setHits(null);
       setRecent((earlier) => (from ? [...earlier, ...found] : found));
       setRecentCursor(reply.nextCursor);
     });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the panel opens
-  useEffect(() => list(null), []);
+  // Reset to default per-project filtering when switching projects, and fetch sessions once ready.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloads when project or host availability changes
+  useEffect(() => {
+    setAllProjects(false);
+    setSession(null);
+    setHits(null);
+    if (unavailableOverNetwork) {
+      setNote({
+        bad: true,
+        text: "Session search is not available over a network port yet; connect through local, WSL, or ssh.",
+      });
+      return;
+    }
+    list(null);
+  }, [projectId, unavailableOverNetwork]);
 
   const open = (id: string, hit: string | null) =>
     ask({ op: "context", sessionId: id }, (reply) => setSession({ context: reply.data as SessionContext, hit }));
+
+  const visibleRecent = filterSessionsByProject(recent, projectPath, allProjects);
+  const visibleHits = hits ? filterHitsByProject(hits, projectPath, allProjects, sessionDirs.current) : null;
+  const filteredOutCount = hits && visibleHits ? hits.length - visibleHits.length : 0;
 
   return (
     <section className="asg">
@@ -74,20 +117,26 @@ export function AsgPanel() {
           }}
         >
           <input aria-label="Search past sessions" placeholder="Search past sessions" value={query} onChange={(event) => setQuery(event.target.value)} />
-          <button type="submit" disabled={busy || query.trim() === ""}>
+          <button type="submit" disabled={busy || unavailableOverNetwork || query.trim() === ""}>
             Search
           </button>
-          <button type="button" disabled={busy} onClick={() => list(null)}>
+          <button type="button" disabled={busy || unavailableOverNetwork} onClick={() => list(null)}>
             Recent sessions
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || unavailableOverNetwork}
             title="Reads every agent's session history on that machine into the search index"
             onClick={() => ask({ op: "sync" }, () => list(null))}
           >
             Index sessions
           </button>
+          {projectPath && (
+            <label className="asg-filter" title={projectPath}>
+              <input type="checkbox" checked={allProjects} onChange={(event) => setAllProjects(event.target.checked)} />
+              All projects
+            </label>
+          )}
         </form>
       </header>
       <div className="asg-body">
@@ -118,8 +167,8 @@ export function AsgPanel() {
           </>
         ) : (
           <>
-            {hits === null &&
-              recent.map((item) => (
+            {visibleHits === null &&
+              visibleRecent.map((item) => (
                 <button type="button" key={item.id} className="asg-item" onClick={() => open(item.id, null)}>
                   <span className="asg-text">{item.title ?? item.id}</span>
                   <small>
@@ -134,13 +183,22 @@ export function AsgPanel() {
                   </small>
                 </button>
               ))}
-            {hits === null && recentCursor && (
+            {visibleHits === null && recent.length > 0 && visibleRecent.length === 0 && !allProjects && projectPath && (
+              <p className="hint">No recent sessions in {context?.project?.title ?? projectPath}. Enable All projects to view other workspaces.</p>
+            )}
+            {visibleHits === null && recentCursor && (
               <button type="button" disabled={busy} onClick={() => list(recentCursor)}>
                 More sessions
               </button>
             )}
-            {hits?.length === 0 && <p className="hint">Nothing found for "{searched}".</p>}
-            {hits?.map((hit) => (
+            {visibleHits?.length === 0 && (
+              <p className="hint">
+                {filteredOutCount > 0
+                  ? `No matches in ${context?.project?.title ?? projectPath} (${filteredOutCount} in other projects).`
+                  : `Nothing found for "${searched}".`}
+              </p>
+            )}
+            {visibleHits?.map((hit) => (
               <button type="button" key={hit.id} className="asg-item" disabled={!hit.session_id} onClick={() => hit.session_id && open(hit.session_id, hit.id)}>
                 <span className="asg-text">{hit.text}</span>
                 {(hit.occurrences ?? 1) > 1 && <small>{hit.occurrences} matches in this session</small>}
