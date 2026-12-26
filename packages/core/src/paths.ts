@@ -5,6 +5,7 @@ import path from "node:path";
 export interface CorePaths {
   stateDir: string;
   projectsPath: string;
+  roomProjectsPath: string;
   pluginDataDir: string;
   socketPath: string;
   keyPath: string;
@@ -29,6 +30,7 @@ export function resolveCorePaths(
   return {
     stateDir,
     projectsPath: path.join(stateDir, "projects.json"),
+    roomProjectsPath: path.join(stateDir, "room-projects.json"),
     pluginDataDir: path.join(stateDir, "plugin-data"),
     socketPath: env.BOT_TAVERN_CORE_SOCKET || socketDefault,
     keyPath: path.join(stateDir, "core.key"),
