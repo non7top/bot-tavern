@@ -1,7 +1,7 @@
 import { MAX_FILE_BYTES } from "@bot-tavern/protocol";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { appendPath, toBase64 } from "./attachments.js";
-import { applyCompletion, insertMention, mentionAt, suggestions } from "./mention.js";
+import { appendPath, toBase64 } from "../../renderer/attachments.js";
+import { applyCompletion, insertMention, mentionAt, suggestions } from "../../renderer/mention.js";
 
 export interface ComposerHandle {
   /** Puts `@handle ` at the caret and focuses the box, for a click on a name. */

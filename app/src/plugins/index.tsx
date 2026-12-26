@@ -10,6 +10,7 @@ import { GLOBAL_PROJECT_ID } from "@bot-tavern/protocol";
 import type { ComponentType } from "react";
 import type { Store } from "../renderer/store.js";
 import { AsgPanel } from "./asg/Panel.js";
+import { ChatsPanel } from "./chats/Panel.js";
 
 export type PluginScope = "project" | "global";
 export type ContextPeer = Room["peers"][number];
@@ -46,6 +47,14 @@ export interface Plugin {
 }
 
 export const PLUGINS: readonly Plugin[] = [
+  {
+    id: "chats",
+    title: "Chats",
+    description: "Chat rooms, direct agent @mentions, delivery receipts, and attachments.",
+    scope: "project",
+    defaultEnabled: true,
+    Panel: ChatsPanel,
+  },
   {
     id: "asg",
     title: "Session search",

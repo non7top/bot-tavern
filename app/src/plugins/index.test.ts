@@ -129,9 +129,10 @@ describe("plugins contract", () => {
     expect(store.loadPluginData).toHaveBeenCalledWith("history", GLOBAL_PROJECT_ID);
   });
 
-  it("loads empty list when no storage entry exists and none are defaultEnabled yet", () => {
-    expect(loadEnabled({ getItem: () => null })).toEqual([]);
-    expect(loadEnabled({ getItem: () => "{bad" })).toEqual([]);
+  it("loads defaultEnabled plugins on fresh or damaged storage and keeps saved selections", () => {
+    expect(loadEnabled({ getItem: () => null })).toEqual(["chats"]);
+    expect(loadEnabled({ getItem: () => "{bad" })).toEqual(["chats"]);
     expect(loadEnabled({ getItem: () => '["asg"]' })).toEqual(["asg"]);
+    expect(loadEnabled({ getItem: () => '["chats","asg"]' })).toEqual(["chats", "asg"]);
   });
 });

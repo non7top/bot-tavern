@@ -1,30 +1,19 @@
-import { MAX_ROOM_TITLE_LENGTH, mixedProjects, type PeerInfo, type Room } from "@bot-tavern/protocol";
-import { type DragEvent, useEffect, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
-import { loadEnabled, PLUGINS, saveEnabled } from "../plugins/index.js";
+import { MAX_PROJECT_TITLE_LENGTH, MAX_ROOM_TITLE_LENGTH, mixedProjects, type PeerInfo, type Project, type Room } from "@bot-tavern/protocol";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { ChatsBridgeProvider, ChatsPanel } from "../plugins/chats/Panel.js";
+import { AgentIcon } from "../plugins/chats/Feed.js";
+import { dragPeer, PEER_DRAG } from "../plugins/chats/RoomHeader.js";
+import { createPluginContext, loadEnabled, PLUGINS, saveEnabled } from "../plugins/index.js";
 import { PluginsDialog } from "../plugins/PluginsDialog.js";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
 import { aboutLines, windowTitle } from "./about.js";
-import { Composer, type ComposerHandle } from "./Composer.js";
-import { AgentIcon, Feed } from "./Feed.js";
 import { RulesDialog } from "./Rules.js";
 import { SettingsDialog } from "./Settings.js";
 import { totalUnread, UNASSIGNED } from "./state.js";
-import { createStore, PAGE } from "./store.js";
+import { createStore } from "./store.js";
 
 const store = createStore(window.tavern, window.localStorage);
-
-interface Invitable {
-  peer: PeerInfo;
-  from: string;
-}
-
-const PEER_DRAG = "application/x-tavern-peer";
-
-const dragPeer = (peer: PeerInfo) => (event: DragEvent) => {
-  event.dataTransfer.setData(PEER_DRAG, peer.sessionId);
-  event.dataTransfer.effectAllowed = "move";
-};
 
 function DropRoom({ roomId, children }: { roomId: string; children: ReactNode }) {
   const [over, setOver] = useState(false);
@@ -54,12 +43,20 @@ function DropRoom({ roomId, children }: { roomId: string; children: ReactNode })
   );
 }
 
-function NewRoom() {
+function NewRoom({
+  projectId,
+  label = "New room",
+  onCreated,
+}: {
+  projectId?: string;
+  label?: string;
+  onCreated?(): void;
+}) {
   const [title, setTitle] = useState<string | null>(null);
   if (title === null) {
     return (
-      <button type="button" className="new-room" onClick={() => setTitle("")}>
-        New room
+      <button type="button" className={projectId ? "new-project-room" : "new-room"} onClick={() => setTitle("")}>
+        {label}
       </button>
     );
   }
@@ -69,8 +66,11 @@ function NewRoom() {
       onSubmit={(event) => {
         event.preventDefault();
         // The store shows the reason; the typed name stays for another try.
-        store.createRoom(title).then(
-          () => setTitle(null),
+        store.createRoom(title, projectId).then(
+          () => {
+            setTitle(null);
+            onCreated?.();
+          },
           () => undefined,
         );
       }}
@@ -91,123 +91,129 @@ function NewRoom() {
   );
 }
 
-function RoomTitle({ room }: { room: Room }) {
-  const [title, setTitle] = useState<string | null>(null);
-  if (title === null) {
+function NewProject() {
+  const [open, setOpen] = useState(false);
+  const [projectPath, setProjectPath] = useState("");
+  const [title, setTitle] = useState("");
+  if (!open) {
     return (
-      <div className="room-name">
-        <h1>{room.title}</h1>
-        <button type="button" onClick={() => setTitle(room.title)}>
-          Rename
-        </button>
-      </div>
+      <button type="button" className="new-room" onClick={() => setOpen(true)}>
+        Add project
+      </button>
     );
   }
   return (
     <form
-      className="room-name"
+      className="new-project"
       onSubmit={(event) => {
         event.preventDefault();
-        store.renameRoom(room.id, title).then(
-          () => setTitle(null),
+        store.addProject(projectPath, title.trim() || undefined).then(
+          () => {
+            setProjectPath("");
+            setTitle("");
+            setOpen(false);
+          },
           () => undefined,
         );
       }}
     >
       <input
-        aria-label="Room name"
+        aria-label="Project path"
+        placeholder="/path/to/project"
         // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked for it
         autoFocus
-        maxLength={MAX_ROOM_TITLE_LENGTH}
+        value={projectPath}
+        onChange={(event) => setProjectPath(event.target.value)}
+        onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
+      />
+      <input
+        aria-label="Project title (optional)"
+        placeholder="Title (optional)"
+        maxLength={MAX_PROJECT_TITLE_LENGTH}
         value={title}
         onChange={(event) => setTitle(event.target.value)}
-        onKeyDown={(event) => event.key === "Escape" && setTitle(null)}
+        onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
       />
-      <button type="submit" disabled={title.trim() === ""}>
-        Save
-      </button>
-      <button type="button" onClick={() => setTitle(null)}>
-        Cancel
-      </button>
+      <div className="project-form-actions">
+        <button type="submit" disabled={projectPath.trim() === ""}>
+          Add
+        </button>
+        <button type="button" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }
 
-function RoomHeader({ room, invitable, onMention }: { room: Room; invitable: Invitable[]; onMention(handle: string): void }) {
-  const [max, setMax] = useState(String(room.maxAutoTurns));
-  const mixed = mixedProjects(room.peers);
+function ProjectHeader({
+  project,
+  active,
+  unread,
+  onSelect,
+}: {
+  project: Project;
+  active: boolean;
+  unread: number;
+  onSelect(): void;
+}) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  if (renaming !== null) {
+    return (
+      <form
+        className="project-rename"
+        onSubmit={(event) => {
+          event.preventDefault();
+          store.renameProject(project.id, renaming).then(
+            () => setRenaming(null),
+            () => undefined,
+          );
+        }}
+      >
+        <input
+          aria-label="Project name"
+          // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked for it
+          autoFocus
+          maxLength={MAX_PROJECT_TITLE_LENGTH}
+          value={renaming}
+          onChange={(event) => setRenaming(event.target.value)}
+          onKeyDown={(event) => event.key === "Escape" && setRenaming(null)}
+        />
+        <button type="submit" disabled={renaming.trim() === ""}>
+          Save
+        </button>
+        <button type="button" onClick={() => setRenaming(null)}>
+          Cancel
+        </button>
+      </form>
+    );
+  }
   return (
-    <header className="room-header">
-      <div>
-        <RoomTitle room={room} />
-        <div className="path">{room.custom ? "Custom room" : room.id}</div>
-      </div>
-      <div className="peers">
-        {room.peers.map((peer) => (
-          // biome-ignore lint/a11y/noStaticElementInteractions: drag source only; the invite list does the same by keyboard
-          <span key={peer.handle} draggable onDragStart={dragPeer(peer)} className={`peer ${peer.status}${peer.muted ? " muted" : ""}`}>
-            <i className="dot" />
-            <AgentIcon peer={peer} />
-            <button type="button" className="name" title={`Address @${peer.handle}`} onClick={() => onMention(peer.handle)}>
-              @{peer.handle}
-            </button>
-            {mixed && <span className="project">{peer.project}</span>}
-            <button type="button" title={peer.muted ? "Unmute" : "Mute"} onClick={() => store.mute(room.id, peer.handle, !peer.muted)}>
-              {peer.muted ? "unmute" : "mute"}
-            </button>
-            {peer.invited && (
-              <button type="button" title="Send back to its directory's room" onClick={() => store.removePeer(room.id, peer.handle)}>
-                remove
-              </button>
-            )}
-          </span>
-        ))}
-        {room.peers.length === 0 && (
-          <span className="empty">{room.custom ? "No agents here yet." : "No agents are running in this directory."}</span>
-        )}
-        {invitable.length > 0 && (
-          <select aria-label="Invite an agent" value="" onChange={(event) => store.invite(room.id, event.target.value)}>
-            <option value="">Invite an agent...</option>
-            {invitable.map(({ peer, from }) => (
-              <option key={peer.sessionId} value={peer.sessionId}>
-                @{peer.handle} ({peer.agent}) from {from}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      <div className="controls">
-        <label>
-          Answers plain messages
-          <select value={room.defaultResponder ?? ""} onChange={(event) => store.setDefaultResponder(room.id, event.target.value || null)}>
-            <option value="">everyone</option>
-            {room.peers.map((peer) => (
-              <option key={peer.handle} value={peer.handle}>
-                @{peer.handle}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className={room.paused ? "turns paused" : "turns"}>
-          {room.paused ? "Paused" : `${room.remainingTurns} of ${room.maxAutoTurns} auto turns`}
+    <div className={`project-header${active ? " active" : ""}`}>
+      <button type="button" className="project-select" title={project.path} onClick={onSelect}>
+        <span className="room-row">
+          <span className="room-title">{project.title}</span>
+          {unread > 0 && (
+            <span className="unread-badge" title={`${unread} unread`}>
+              {unread}
+            </span>
+          )}
         </span>
-        <button type="button" onClick={() => store.resume(room.id)}>
-          {room.paused ? "Resume" : "Reset turns"}
+        <small>{project.path}</small>
+      </button>
+      <div className="project-actions">
+        <button type="button" title="Rename project" onClick={() => setRenaming(project.title)}>
+          Rename
         </button>
-        <input aria-label="Auto turns" className="turns-input" value={max} onChange={(event) => setMax(event.target.value)} />
-        <button type="button" onClick={() => store.setAutoTurns(room.id, Number(max))}>
-          Set
+        <button
+          type="button"
+          title="Archive project"
+          onClick={() => window.confirm(`Archive "${project.title}"?`) && void store.removeProject(project.id)}
+        >
+          Archive
         </button>
-        {room.custom && (
-          <button
-            type="button"
-            onClick={() => window.confirm(`Close "${room.title}"? Its agents go back to their directory rooms.`) && store.closeRoom(room.id)}
-          >
-            Close room
-          </button>
-        )}
       </div>
-    </header>
+    </div>
   );
 }
 
@@ -218,12 +224,10 @@ export function App() {
   const [showRules, setShowRules] = useState(false);
   const [showPlugins, setShowPlugins] = useState(false);
   const [enabled, setEnabled] = useState(() => loadEnabled(window.localStorage));
-  const [openPluginId, setOpenPluginId] = useState<string | null>(null);
-  const plugin = PLUGINS.find((p) => p.id === openPluginId && enabled.includes(p.id)) ?? null;
+  const [projectTabId, setProjectTabId] = useState<string>("chats");
+  const [globalPluginId, setGlobalPluginId] = useState<string | null>(null);
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const composer = useRef<ComposerHandle>(null);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const mention = (handle: string) => composer.current?.mention(handle);
 
   useEffect(() => {
     void window.tavern.getInfo().then(setInfo);
@@ -236,8 +240,13 @@ export function App() {
   const connected = state.connection.state === "connected";
   const about = aboutLines(info, state.connection.hubVersion, connected);
   const unreadTotal = totalUnread(state.unread);
-  const room = state.rooms.find((r) => r.id === state.selected) ?? null;
   const selected = state.selected;
+  const selectedProject = state.projects.find((p) => p.id === state.selectedProjectId) ?? null;
+
+  const projectPlugins = PLUGINS.filter((p) => p.scope === "project" && enabled.includes(p.id));
+  const globalPlugins = PLUGINS.filter((p) => p.scope === "global" && enabled.includes(p.id));
+  const activeGlobalPlugin = globalPlugins.find((p) => p.id === globalPluginId) ?? null;
+  const activeProjectPlugin = projectPlugins.find((p) => p.id === projectTabId) ?? projectPlugins[0] ?? null;
 
   useEffect(() => {
     if (info || unreadTotal > 0) {
@@ -253,10 +262,21 @@ export function App() {
     }
   }, [selected]);
 
-  const custom = state.rooms.filter((r) => r.custom);
-  const withAgents = state.rooms.filter((r) => !r.custom && r.peers.length > 0);
-  const withoutAgents = state.rooms.filter((r) => !r.custom && r.peers.length === 0);
-  const invitable = state.rooms.filter((r) => r.id !== selected).flatMap((r) => r.peers.map((peer) => ({ peer, from: r.title })));
+  const standaloneCustom = state.rooms.filter((r) => r.custom && !r.projectId);
+  const standaloneWithAgents = state.rooms.filter((r) => !r.custom && !r.projectId && r.peers.length > 0);
+  const standaloneIdle = state.rooms.filter((r) => !r.custom && !r.projectId && r.peers.length === 0);
+  const selectedRoom = state.rooms.find((r) => r.id === selected) ?? null;
+  const viewingStandaloneRoom = selectedRoom !== null && !selectedRoom.projectId;
+
+  const openProject = (project: Project) => {
+    setGlobalPluginId(null);
+    store.selectProject(project.id);
+    const projectRooms = state.rooms.filter((r) => r.projectId === project.id);
+    if (!projectRooms.some((r) => r.id === selected)) {
+      store.select(projectRooms[0]?.id ?? null);
+    }
+  };
+
   /** A click opens the member list; a second click on the open, selected room folds it. */
   const openRoom = (r: Room) => {
     const next = new Set(unfolded);
@@ -266,15 +286,45 @@ export function App() {
       next.add(r.id);
     }
     setUnfolded(next);
-    setOpenPluginId(null);
+    setGlobalPluginId(null);
+    if (r.projectId) {
+      store.selectProject(r.projectId);
+      setProjectTabId("chats");
+    }
     store.select(r.id);
   };
+
+  const openPlugin = (pluginId: string) => {
+    const target = PLUGINS.find((p) => p.id === pluginId && enabled.includes(p.id));
+    if (!target) {
+      return;
+    }
+    if (target.scope === "global") {
+      setGlobalPluginId(target.id);
+    } else {
+      setGlobalPluginId(null);
+      setProjectTabId(target.id);
+    }
+  };
+
+  const buildContext = (plugin: (typeof PLUGINS)[number]) =>
+    createPluginContext({
+      plugin,
+      store,
+      invokeHost: (id, op, payload) => window.tavern.pluginInvoke(id, op, payload),
+      openPlugin,
+    });
+
   const roomButton = (r: Room) => {
     const unread = state.unread[r.id] ?? 0;
+    const isActive =
+      r.id === selected &&
+      !activeGlobalPlugin &&
+      (r.projectId ? activeProjectPlugin?.id === "chats" && r.projectId === selectedProject?.id : true);
     return (
       <button
         type="button"
-        className={`room${r.id === selected && !plugin ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}${unread > 0 ? " unread" : ""}`}
+        className={`room${isActive ? " active" : ""}${r.peers.length === 0 ? " idle" : ""}${unread > 0 ? " unread" : ""}`}
         aria-expanded={r.peers.length === 0 ? undefined : unfolded.has(r.id)}
         onClick={() => openRoom(r)}
       >
@@ -293,12 +343,13 @@ export function App() {
       </button>
     );
   };
+
   const roomEntry = (r: Room) => (
     <DropRoom key={r.id} roomId={r.id}>
       {roomButton(r)}
       {unfolded.has(r.id) && r.peers.length > 0 && (
         <ul className="members">
-          {r.peers.map((peer) => (
+          {r.peers.map((peer: PeerInfo) => (
             <li key={peer.handle} draggable onDragStart={dragPeer(peer)} className={`peer ${peer.status}${peer.muted ? " muted" : ""}`}>
               <i className="dot" />
               <AgentIcon peer={peer} />@{peer.handle}
@@ -309,27 +360,94 @@ export function App() {
       )}
     </DropRoom>
   );
+
   const unassigned = state.messages[UNASSIGNED] ?? [];
   const unassignedUnread = state.unread[UNASSIGNED] ?? 0;
-  const messages = selected === null ? [] : (state.messages[selected] ?? []);
+  const chatsPlugin = PLUGINS.find((p) => p.id === "chats") ?? PLUGINS[0];
+
+  const renderMain = () => {
+    if (activeGlobalPlugin) {
+      return <activeGlobalPlugin.Panel context={buildContext(activeGlobalPlugin)} />;
+    }
+    if (selected === UNASSIGNED) {
+      return <ChatsPanel context={chatsPlugin ? buildContext(chatsPlugin) : undefined} />;
+    }
+    if (viewingStandaloneRoom && chatsPlugin) {
+      return <ChatsPanel context={{ ...buildContext(chatsPlugin), project: null, rooms: state.rooms }} />;
+    }
+    if (selectedProject || projectPlugins.length > 0) {
+      return (
+        <>
+          {projectPlugins.length > 0 && (
+            <div className="plugin-tabs" role="tablist" aria-label="Project plugins">
+              {projectPlugins.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={p.id === activeProjectPlugin?.id}
+                  className={`plugin-tab${p.id === activeProjectPlugin?.id ? " active" : ""}`}
+                  onClick={() => setProjectTabId(p.id)}
+                >
+                  {p.title}
+                </button>
+              ))}
+            </div>
+          )}
+          {activeProjectPlugin ? (
+            <activeProjectPlugin.Panel context={buildContext(activeProjectPlugin)} />
+          ) : (
+            <div className="placeholder">Enable a plugin in Plugins to view this project.</div>
+          )}
+        </>
+      );
+    }
+    return <div className="placeholder">{connected ? "Start an agent in a project directory to open a room." : "Not connected to a hub."}</div>;
+  };
 
   return (
     <div className="app">
       <aside className="sidebar">
         <nav>
-          {connected && <NewRoom />}
-          {custom.length > 0 && <div className="nav-group">Custom rooms</div>}
-          {custom.map(roomEntry)}
-          {custom.length > 0 && withAgents.length > 0 && <div className="nav-group">Directories</div>}
-          {withAgents.map(roomEntry)}
-          {withoutAgents.length > 0 && <div className="nav-group">No agents running</div>}
-          {withoutAgents.map(roomEntry)}
+          {connected && state.capabilities.projects && <NewProject />}
+          {state.projects.length > 0 && <div className="nav-group">Projects</div>}
+          {state.projects.map((p) => {
+            const projRooms = state.rooms.filter((r) => r.projectId === p.id);
+            const projUnread = projRooms.reduce((sum, r) => sum + (state.unread[r.id] ?? 0), 0);
+            const isSelected = p.id === selectedProject?.id && !activeGlobalPlugin && selected !== UNASSIGNED && !viewingStandaloneRoom;
+            return (
+              <div key={p.id} className="project-group">
+                <ProjectHeader project={p} active={isSelected} unread={projUnread} onSelect={() => openProject(p)} />
+                <div className="project-rooms">
+                  {projRooms.map(roomEntry)}
+                  {connected && state.capabilities.chat && (
+                    <NewRoom
+                      projectId={p.id}
+                      label="+ Room"
+                      onCreated={() => {
+                        setGlobalPluginId(null);
+                        store.selectProject(p.id);
+                        setProjectTabId("chats");
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {(standaloneCustom.length > 0 || (connected && state.capabilities.chat)) && <div className="nav-group">Custom rooms</div>}
+          {connected && state.capabilities.chat && <NewRoom />}
+          {standaloneCustom.map(roomEntry)}
+          {standaloneWithAgents.length > 0 && <div className="nav-group">Directories</div>}
+          {standaloneWithAgents.map(roomEntry)}
+          {standaloneIdle.length > 0 && <div className="nav-group">No agents running</div>}
+          {standaloneIdle.map(roomEntry)}
           {unassigned.length > 0 && (
             <button
               type="button"
-              className={`room unassigned${selected === UNASSIGNED && !plugin ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
+              className={`room unassigned${selected === UNASSIGNED && !activeGlobalPlugin ? " active" : ""}${unassignedUnread > 0 ? " unread" : ""}`}
               onClick={() => {
-                setOpenPluginId(null);
+                setGlobalPluginId(null);
                 store.select(UNASSIGNED);
               }}
             >
@@ -344,9 +462,14 @@ export function App() {
               <small>{unassigned.length} to review</small>
             </button>
           )}
-          {enabled.length > 0 && <div className="nav-group">Plugins</div>}
-          {PLUGINS.filter((p) => enabled.includes(p.id)).map((p) => (
-            <button type="button" key={p.id} className={`room${p.id === plugin?.id ? " active" : ""}`} onClick={() => setOpenPluginId(p.id)}>
+          {globalPlugins.length > 0 && <div className="nav-group">Plugins</div>}
+          {globalPlugins.map((p) => (
+            <button
+              type="button"
+              key={p.id}
+              className={`room${p.id === activeGlobalPlugin?.id ? " active" : ""}`}
+              onClick={() => setGlobalPluginId(p.id)}
+            >
               {p.title}
             </button>
           ))}
@@ -378,35 +501,7 @@ export function App() {
             </button>
           </div>
         )}
-        {plugin ? (
-          <plugin.Panel />
-        ) : (
-          <>
-          {room && <RoomHeader key={room.id} room={room} invitable={invitable} onMention={mention} />}
-          {selected === UNASSIGNED && <header className="room-header"><h1>Unassigned messages</h1></header>}
-          {selected === null && <div className="placeholder">{connected ? "Start an agent in a project directory to open a room." : "Not connected to a hub."}</div>}
-          {selected !== null && (
-            <>
-              <Feed
-                key={selected}
-                messages={messages}
-                outbox={state.outbox.filter((e) => e.roomId === selected)}
-                connected={connected}
-                onRetry={(id) => void store.retry(id)}
-                onDiscard={store.discard}
-                peers={room?.peers ?? []}
-                roomId={room?.id ?? null}
-                onMention={room ? mention : undefined}
-                onLoadOlder={room ? () => store.loadOlder(room.id) : undefined}
-                pageSize={PAGE}
-                onResolve={(id, action, roomId, handle) => store.resolve(id, action, roomId, handle)}
-                onReact={(id, emoji) => store.react(id, emoji)}
-              />
-              {room && <Composer ref={composer} roomId={room.id} handles={room.peers.map((p) => p.handle)} onSend={(text) => store.send(room.id, text)} />}
-            </>
-          )}
-          </>
-        )}
+        <ChatsBridgeProvider value={{ state, store }}>{renderMain()}</ChatsBridgeProvider>
       </main>
       {showPlugins && (
         <PluginsDialog
