@@ -17,8 +17,26 @@ describe("pluginData validation", () => {
     expect(validateProjectId("550e8400-e29b-41d4-a716-446655440000")).toBe("550e8400-e29b-41d4-a716-446655440000");
   });
 
-  it("rejects empty, traversal, leading-dash, and oversized ids", () => {
-    for (const bad of ["", ".", "..", "../etc", "a/b", "a\\b", "-flag", "has space", "a.b", "a".repeat(65)]) {
+  it("rejects empty, uppercase, reserved, traversal, leading-dash, and oversized ids", () => {
+    for (const bad of [
+      "",
+      ".",
+      "..",
+      "../etc",
+      "a/b",
+      "a\\b",
+      "-flag",
+      "has space",
+      "a.b",
+      "Kanban",
+      "con",
+      "nul",
+      "aux",
+      "prn",
+      "com1",
+      "lpt9",
+      "a".repeat(65),
+    ]) {
       expect(() => validatePluginId(bad)).toThrow(PluginDataError);
       expect(() => validateProjectId(bad)).toThrow(PluginDataError);
     }

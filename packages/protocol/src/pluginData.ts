@@ -2,7 +2,8 @@
 export const MAX_PLUGIN_DATA_BYTES = 1024 * 1024;
 export const GLOBAL_PROJECT_ID = "_global";
 
-const SAFE_ID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/;
+const SAFE_ID = /^[a-z0-9_][a-z0-9_-]{0,63}$/;
+const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 const encoder = new TextEncoder();
 
 export interface PluginDataEntry {
@@ -16,8 +17,10 @@ export interface PluginDataEntry {
 export class PluginDataError extends Error {}
 
 function validateId(value: string, what: string): string {
-  if (!SAFE_ID.test(value)) {
-    throw new PluginDataError(`${what} must be 1 to 64 characters of A-Z, a-z, 0-9, _ or - and may not start with -`);
+  if (!SAFE_ID.test(value) || WINDOWS_RESERVED.test(value)) {
+    throw new PluginDataError(
+      `${what} must be 1 to 64 lowercase characters of a-z, 0-9, _ or -, may not start with -, and may not be a reserved device name`,
+    );
   }
   return value;
 }
