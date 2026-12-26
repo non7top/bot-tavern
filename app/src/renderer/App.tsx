@@ -7,7 +7,7 @@ import { createPluginContext, loadEnabled, PLUGINS, saveEnabled } from "../plugi
 import { PluginsDialog } from "../plugins/PluginsDialog.js";
 import type { AppInfo } from "../shared/ipc.js";
 import type { Settings } from "../shared/settings.js";
-import { aboutLines, connectionView, windowTitle } from "./about.js";
+import { aboutLines, connectionView, loadSelectedHistory, windowTitle } from "./about.js";
 import { RulesDialog } from "./Rules.js";
 import { SettingsDialog } from "./Settings.js";
 import { isChatConnected, totalUnread, UNASSIGNED } from "./state.js";
@@ -256,12 +256,10 @@ export function App() {
     }
   }, [info, unreadTotal]);
 
-  // Load initial history once chat becomes ready or when switching to an unloaded room.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: skips reloading already-populated rooms so catchUp handles reconnects
+  // Reload room history on first chat connect or room selection (even if live message_created arrived earlier).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loads when chatReady or selected room changes
   useEffect(() => {
-    if (chatReady && selected && selected !== UNASSIGNED && !(selected in state.messages)) {
-      store.loadHistory(selected).catch(() => undefined);
-    }
+    loadSelectedHistory(state, store.loadHistory);
   }, [chatReady, selected]);
 
   const standaloneCustom = state.rooms.filter((r) => r.custom && !r.projectId);

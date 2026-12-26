@@ -1,5 +1,5 @@
 import type { AppInfo, ConnectionStatus } from "../shared/ipc.js";
-import type { AppState } from "./state.js";
+import { type AppState, isChatConnected, UNASSIGNED } from "./state.js";
 
 export interface AboutLines {
   app: string;
@@ -44,6 +44,16 @@ export function aboutLines(info: AppInfo | null, hubVersion: string | undefined,
     return { app, hub: "hub not connected" };
   }
   return { app, hub: hubVersion ? `hub ${hubVersion}` : "hub version not reported" };
+}
+
+/** Triggers a room history fetch whenever chat is ready and a room (not Unassigned) is selected, even if live events arrived first. */
+export function loadSelectedHistory(
+  state: AppState,
+  loadHistory: (roomId: string) => Promise<unknown>,
+): void {
+  if (isChatConnected(state) && state.selected !== null && state.selected !== UNASSIGNED) {
+    void loadHistory(state.selected).catch(() => undefined);
+  }
 }
 
 /** Main window title, prefixed with the total unread count when any room has new messages. */
