@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.20.0](https://github.com/non7top/bot-tavern/compare/v0.14.0...v0.20.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* License changed from MIT to Apache-2.0 starting with 0.20.0 (0.14.0 and earlier remain MIT); see LICENSE, NOTICE, and README.md.
+* **rooms:** carry all agent protocol in a payload block after an email signature line
+
+### chore
+
+* prepare 0.20.0 release under Apache-2.0 ([69c073f](https://github.com/non7top/bot-tavern/commit/69c073f422d45d831aa0049c64210bdabedc65b4))
+
+
+### Features
+
+* **app:** show delivery and confirmation as small ticks ([0898369](https://github.com/non7top/bot-tavern/commit/0898369f9c7d44f642329dda508a4ea8206dc174))
+* **rooms:** add emoji reactions for the user and agents ([caf36bd](https://github.com/non7top/bot-tavern/commit/caf36bd8074fa9c4c4d5202d429a54775340ec63))
+* **rooms:** add emoji reactions for the user and agents ([0e89e4d](https://github.com/non7top/bot-tavern/commit/0e89e4deda8b5ea693aa26259c7958eeb7ac5867))
+* **rooms:** carry all agent protocol in a payload block after an email signature line ([3f0fb42](https://github.com/non7top/bot-tavern/commit/3f0fb42b6a7bb177f8b6201f47731f44effe6a5e))
+* **rooms:** confirm delivery with its own receipt, apart from reactions ([d93b201](https://github.com/non7top/bot-tavern/commit/d93b2017e0f022b897bc2b75249da3554ae0fa99))
+* **rooms:** tell agents who leads a room by default ([3466788](https://github.com/non7top/bot-tavern/commit/34667880c893ec00f2eb2c3830f6b30653a4aabb))
+
+
+### Bug Fixes
+
+* **app:** use light controls inside message bubbles ([089c143](https://github.com/non7top/bot-tavern/commit/089c14393b6d8468331aabc0f6ae0653051155d9))
+* **app:** use light controls inside message bubbles ([cf599d8](https://github.com/non7top/bot-tavern/commit/cf599d8b391eba42e5ea23cb56771245da1167fe))
+
 ## [0.14.0](https://github.com/non7top/bot-tavern/compare/v0.13.0...v0.14.0) (2026-12-25)
 
 
