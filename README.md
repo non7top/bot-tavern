@@ -91,4 +91,6 @@ See [AGENTS.md](AGENTS.md) for the rules, layout and CI.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+If you use, fork or build on bot-tavern, please credit the [bot-tavern project](https://github.com/non7top/bot-tavern). Redistributions have to keep the NOTICE file.

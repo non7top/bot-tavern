@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Client for a bot-tavern hub: JSON-RPC over a spawned command (stdio) or a local socket, with reconnect.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

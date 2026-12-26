@@ -40,10 +40,10 @@ const manifest = {
   name: "bot-tavern-hub",
   version,
   description: hub.description,
-  license: "MIT",
+  license: "Apache-2.0",
   type: "module",
   bin: { "bot-tavern-hub": "cli.js" },
-  files: ["cli.js", "README.md", "LICENSE"],
+  files: ["cli.js", "README.md", "LICENSE", "NOTICE"],
   engines: hub.engines,
   os: ["linux", "darwin"],
   dependencies: { "claude-chatter": hub.dependencies["claude-chatter"] },
@@ -54,6 +54,7 @@ const manifest = {
 fs.writeFileSync(path.join(stage, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 fs.copyFileSync(path.join(root, "hub/README.md"), path.join(stage, "README.md"));
 fs.copyFileSync(path.join(root, "LICENSE"), path.join(stage, "LICENSE"));
+fs.copyFileSync(path.join(root, "NOTICE"), path.join(stage, "NOTICE"));
 
 const out = path.join(root, "pack");
 execFileSync("npm", ["pack", "--pack-destination", out], { cwd: stage, stdio: "inherit" });
