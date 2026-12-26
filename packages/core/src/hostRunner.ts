@@ -11,13 +11,14 @@ export interface HostInvokeRequest {
 
 export type HostTarget =
   | { kind: "local" }
-  | { kind: "wsl"; distro?: string }
+  | { kind: "wsl"; distro?: string; user?: string }
   | { kind: "ssh"; host: string; port?: number }
   | { kind: "remote"; invoke: (request: HostInvokeRequest) => Promise<unknown> };
 
 export interface HostCommand {
   command: string;
   args: string[];
+  timeoutMs?: number;
 }
 
 export interface HostCommandOutput {
@@ -31,14 +32,17 @@ export type HostExec = (cmd: HostCommand) => Promise<HostCommandOutput>;
 export interface HostOpContext {
   machine: string;
   target: Exclude<HostTarget, { kind: "remote" }>;
-  runCommand: (program: string, args: readonly string[]) => Promise<HostCommandOutput>;
+  runCommand: (program: string, args: readonly string[], timeoutMs?: number) => Promise<HostCommandOutput>;
 }
 
 export type HostOpHandler = (op: string, payload: unknown, context: HostOpContext) => Promise<unknown>;
 
-const DEFAULT_TIMEOUT_MS = 30_000;
-const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+const DEFAULT_TIMEOUT_MS = 60_000;
+const SYNC_TIMEOUT_MS = 10 * 60_000;
+const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
+const SEARCH_PAGE_LIMIT = 30;
 const SESSION_PAGE_LIMIT = 50;
+const SESSION_ID = /^ses_v1_[A-Za-z0-9._-]+$/;
 
 const quoteSh = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
 
@@ -59,10 +63,13 @@ export function buildHostCommand(
     if (target.distro) {
       wslArgs.push("-d", target.distro);
     }
+    if (target.user) {
+      wslArgs.push("-u", target.user);
+    }
     wslArgs.push("-e", "bash", "-lc", `exec ${quoteSh(program)} "$@"`, "_", ...args);
     return { command: "wsl.exe", args: wslArgs };
   }
-  const sshArgs: string[] = [];
+  const sshArgs: string[] = ["-T", "-o", "BatchMode=yes"];
   if (target.port !== undefined) {
     sshArgs.push("-p", String(target.port));
   }
@@ -70,7 +77,7 @@ export function buildHostCommand(
   return { command: "ssh", args: sshArgs };
 }
 
-export function execHostCommand(cmd: HostCommand, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<HostCommandOutput> {
+export function execHostCommand(cmd: HostCommand, timeoutMs = cmd.timeoutMs ?? DEFAULT_TIMEOUT_MS): Promise<HostCommandOutput> {
   return new Promise((resolve) => {
     const child = spawn(cmd.command, cmd.args, {
       stdio: ["ignore", "pipe", "pipe"],
@@ -182,7 +189,7 @@ export class HostRunner {
     return plugin.handler(request.op, request.payload, {
       machine,
       target,
-      runCommand: (program, args) => this.exec(buildHostCommand(target, program, args)),
+      runCommand: (program, args, timeoutMs) => this.exec({ ...buildHostCommand(target, program, args), timeoutMs }),
     });
   }
 
@@ -219,31 +226,31 @@ function asObj(payload: unknown): Record<string, unknown> {
   return payload as Record<string, unknown>;
 }
 
-function asgArgs(op: string, payload: unknown): string[] | AsgReply {
+export function asgArgs(op: string, payload: unknown): string[] | AsgReply {
   const obj = asObj(payload);
   switch (op) {
     case "search": {
-      if (typeof obj.query !== "string" || !obj.query.trim()) {
+      const query = typeof obj.query === "string" ? obj.query.trim() : "";
+      if (!query) {
         return { ok: false, code: "invalid_request", message: "query must not be empty" };
       }
-      if (obj.query.startsWith("-")) {
+      if (query.startsWith("-")) {
         return { ok: false, code: "invalid_request", message: "query must not start with '-'" };
       }
       if (obj.cursor !== undefined && (typeof obj.cursor !== "string" || obj.cursor.startsWith("-"))) {
         return { ok: false, code: "invalid_request", message: "cursor must be a non-flag string" };
       }
-      return obj.cursor ? ["--robot", "search", obj.query, "--cursor", obj.cursor] : ["--robot", "search", obj.query];
+      const args = ["--robot", "search", query, "--group-by-session", "--max-items", String(SEARCH_PAGE_LIMIT)];
+      if (obj.cursor) {
+        args.push("--cursor", obj.cursor);
+      }
+      return args;
     }
     case "context": {
-      if (
-        typeof obj.sessionId !== "string" ||
-        !obj.sessionId ||
-        obj.sessionId.startsWith("-") ||
-        /[/\\.\s]/.test(obj.sessionId)
-      ) {
+      if (typeof obj.sessionId !== "string" || !SESSION_ID.test(obj.sessionId)) {
         return { ok: false, code: "invalid_request", message: "invalid sessionId" };
       }
-      return ["--robot", "context", obj.sessionId];
+      return ["--robot", "context", obj.sessionId, "--policy", "full", "--max-messages", "20000", "--max-bytes", "16000000"];
     }
     case "sessions": {
       if (obj.cursor !== undefined && (typeof obj.cursor !== "string" || obj.cursor.startsWith("-"))) {
@@ -256,14 +263,14 @@ function asgArgs(op: string, payload: unknown): string[] | AsgReply {
       return args;
     }
     case "sync":
-      return ["--robot", "sync"];
+      return ["--robot", "sync", "--discover"];
     default:
       throw new CoreError(ERR_METHOD, `unknown asg op ${op}`);
   }
 }
 
 export function parseAsgOutput(output: HostCommandOutput): AsgReply {
-  if (output.code === "ENOENT") {
+  if (output.code === "ENOENT" || output.code === 127) {
     return { ok: false, code: "not_installed", message: "agent-session-grep is not installed on this machine" };
   }
   try {
@@ -306,7 +313,7 @@ export function registerAsgPlugin(runner: HostRunner): void {
     if (!Array.isArray(argsOrError)) {
       return argsOrError;
     }
-    const output = await context.runCommand("agent-session-grep", argsOrError);
+    const output = await context.runCommand("agent-session-grep", argsOrError, op === "sync" ? SYNC_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
     return parseAsgOutput(output);
   });
 }

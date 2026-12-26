@@ -151,21 +151,23 @@ function validateAsgRequest(op: string, payload: unknown): AsgRequest {
   if (data.op !== undefined && data.op !== op) {
     throw new PluginHostError("invalid_request", "payload.op must match op");
   }
+  const machine = optStringField(data, "machine");
+  const withMachine = <T extends object>(req: T): T & { machine?: string } => (machine ? { ...req, machine } : req);
   switch (op) {
     case "search":
       if (typeof data.query !== "string") {
         throw new PluginHostError("invalid_request", "search requires a string query");
       }
-      return { op: "search", query: data.query, cursor: optStringField(data, "cursor") };
+      return withMachine({ op: "search", query: data.query, cursor: optStringField(data, "cursor") });
     case "context":
       if (typeof data.sessionId !== "string") {
         throw new PluginHostError("invalid_request", "context requires a string sessionId");
       }
-      return { op: "context", sessionId: data.sessionId };
+      return withMachine({ op: "context", sessionId: data.sessionId });
     case "sessions":
-      return { op: "sessions", cursor: optStringField(data, "cursor") };
+      return withMachine({ op: "sessions", cursor: optStringField(data, "cursor") });
     case "sync":
-      return { op: "sync" };
+      return withMachine({ op: "sync" });
     default:
       throw new PluginHostError("unknown_op", `unknown asg op ${op}`);
   }

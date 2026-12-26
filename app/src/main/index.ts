@@ -200,7 +200,13 @@ app.whenReady().then(() => {
   });
   const pluginHost = createDefaultPluginHost(async (endpoint, request) => {
     if (status.capabilities?.hostRunner) {
-      const reply = (await service.call("host_invoke", { pluginId: "asg", op: request.op, payload: request })) as { result: AsgReply };
+      const { machine, ...payload } = request;
+      const reply = (await service.call("host_invoke", {
+        pluginId: "asg",
+        op: request.op,
+        payload,
+        ...(machine ? { machine } : {}),
+      })) as { result: AsgReply };
       return reply.result;
     }
     return runAsg(endpoint, request);

@@ -49,7 +49,7 @@ export function hostTargetForSetting(setting: EndpointSetting): HostTarget | nul
     case "socket":
       return { kind: "local" };
     case "wsl":
-      return { kind: "wsl", distro: setting.distro };
+      return { kind: "wsl", distro: setting.distro, user: setting.user };
     case "ssh":
       return { kind: "ssh", host: setting.host };
     case "network":
