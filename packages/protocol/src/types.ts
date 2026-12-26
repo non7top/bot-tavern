@@ -4,6 +4,26 @@ export const HUB_PEER_NAME = "operator";
 export const USER_HANDLE = "user";
 export const ALL_HANDLE = "all";
 export const MAX_ROOM_TITLE_LENGTH = 80;
+export const MAX_PROJECT_TITLE_LENGTH = 80;
+
+/** Capabilities advertised by the connected server on `authenticate`. */
+export interface ServerCapabilities {
+  projects: boolean;
+  pluginData: boolean;
+  chat: boolean;
+  hostRunner: boolean;
+  launcher: boolean;
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  path: string;
+  /** Identifies the machine or integration hosting this project (e.g. "local", "wsl", "ssh:host"). */
+  machine: string;
+  archived: boolean;
+  createdAt: number;
+}
 
 export type PeerStatus = "idle" | "thinking" | "offline";
 
@@ -61,6 +81,10 @@ export interface RulesInfo {
 export interface Room {
   id: string;
   title: string;
+  /** Project this room belongs to, when assigned by the core. */
+  projectId?: string | null;
+  /** Chat integration / machine hosting this room, when forwarded by the core. */
+  machine?: string;
   /** Made by the user; its members are invited, not grouped by directory. */
   custom: boolean;
   maxAutoTurns: number;
@@ -92,6 +116,8 @@ export interface ChatMessage {
   /** The short number agents name it by. */
   ref?: number;
   roomId: string;
+  /** Chat integration / machine hosting this room, when forwarded by the core. */
+  machine?: string;
   sender: Sender;
   target: string;
   content: string;
