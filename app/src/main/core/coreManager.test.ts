@@ -106,6 +106,8 @@ describe("CoreManager", () => {
     expect(states).toContainEqual({ state: "connected", projects: true, hostRunner: true });
     expect(events.some((e) => e.name === "projects_snapshot")).toBe(true);
     expect(events.some((e) => e.name === "rooms_snapshot")).toBe(true);
+    expect(events.some((e) => e.name === "chat_state_changed")).toBe(true);
+    expect(events.some((e) => e.name === "chat_resync")).toBe(true);
 
     const { projects } = (await service.call("list_projects", {})) as { projects: Array<{ path: string; machine: string }> };
     expect(projects).toEqual([expect.objectContaining({ path: "/work/demo", machine: "Ubuntu" })]);

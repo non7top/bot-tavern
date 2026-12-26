@@ -1,6 +1,5 @@
 import path from "node:path";
 import { HubClient, pinHub } from "@bot-tavern/client";
-import type { ChatClientLike } from "@bot-tavern/core";
 import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
 import { runAsg } from "../plugins/asg/run.js";
 import type { AsgReply } from "../plugins/asg/shared.js";
@@ -163,11 +162,21 @@ app.whenReady().then(() => {
     networkFor,
     makeChatClient: (target) => {
       const client = makeLoggedClient(target.endpoint);
-      client.onState((chatState, detail) => {
-        const shown = chatState === "disconnected" ? withTail(detail, stderrTail.text()) : detail;
-        log.write(chatState === "disconnected" ? "ERROR" : "INFO", `chat (${target.machine}) ${chatState}${shown ? `: ${shown}` : ""}`);
-      });
-      return client as unknown as ChatClientLike;
+      return {
+        get state() {
+          return client.state;
+        },
+        start: () => client.start(),
+        stop: () => client.stop(),
+        call: (method, params) => client.call(method as never, params as never) as never,
+        on: (name, handler) => client.on(name as never, handler as never),
+        onState: (handler) =>
+          client.onState((chatState, detail) => {
+            const shown = chatState === "disconnected" ? withTail(detail, stderrTail.text()) : detail;
+            log.write(chatState === "disconnected" ? "ERROR" : "INFO", `chat (${target.machine}) ${chatState}${shown ? `: ${shown}` : ""}`);
+            handler(chatState, shown);
+          }),
+      };
     },
     onChatError: (machine, error) => {
       const message = error instanceof Error ? error.message : String(error);
