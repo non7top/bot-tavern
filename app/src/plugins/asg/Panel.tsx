@@ -19,8 +19,8 @@ export function AsgPanel() {
     const token = ++latest.current;
     setBusy(true);
     setNote(null);
-    window.tavern
-      .asg(request)
+    (window.tavern
+      .pluginInvoke("asg", request.op, request) as Promise<AsgReply>)
       .then((reply) => {
         if (token !== latest.current) {
           return;
