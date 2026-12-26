@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHAT_COMMAND_NAMES, CHAT_EVENT_NAMES, COMMAND_NAMES, EVENT_NAMES } from "./rpc.js";
+import { CHAT_COMMAND_NAMES, CHAT_EVENT_NAMES, type ChatCommandMap, COMMAND_NAMES, type CommandMap, EVENT_NAMES } from "./rpc.js";
 
 describe("protocol allowlists", () => {
   it("keeps COMMAND_NAMES unique and inclusive of chat and core commands", () => {
@@ -26,5 +26,14 @@ describe("protocol allowlists", () => {
     }
     expect(EVENT_NAMES).toContain("projects_snapshot");
     expect(EVENT_NAMES).toContain("plugin_data_updated");
+  });
+
+  it("scopes projectId and machine qualifiers to core-facing contracts", () => {
+    const hubCreate: ChatCommandMap["create_room"]["params"] = { title: "room" };
+    const coreCreate: CommandMap["create_room"]["params"] = { title: "room", projectId: "p1", machine: "wsl" };
+    const coreSend: CommandMap["send_message"]["params"] = { roomId: "/work", text: "hi", machine: "wsl" };
+    expect(hubCreate.title).toBe("room");
+    expect(coreCreate.projectId).toBe("p1");
+    expect(coreSend.machine).toBe("wsl");
   });
 });

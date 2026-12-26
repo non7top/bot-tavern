@@ -1,6 +1,4 @@
-import { MAX_LINE_BYTES } from "./framing.js";
-
-/** Fits comfortably inside one protocol line (`MAX_LINE_BYTES`) alongside the JSON-RPC envelope. */
+/** Fits comfortably inside one protocol line (`MAX_LINE_BYTES` = 8 MiB) alongside the JSON-RPC envelope. */
 export const MAX_PLUGIN_DATA_BYTES = 1024 * 1024;
 export const GLOBAL_PROJECT_ID = "_global";
 
@@ -43,7 +41,7 @@ export function validatePluginData(data: unknown): { json: string; bytes: number
     throw new PluginDataError("plugin data must be JSON-serializable");
   }
   const bytes = encoder.encode(json).byteLength;
-  if (bytes > MAX_PLUGIN_DATA_BYTES || bytes >= MAX_LINE_BYTES) {
+  if (bytes > MAX_PLUGIN_DATA_BYTES) {
     throw new PluginDataError(`plugin data exceeds ${MAX_PLUGIN_DATA_BYTES} bytes`);
   }
   return { json, bytes };

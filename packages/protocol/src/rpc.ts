@@ -20,7 +20,7 @@ export interface ChatCommandMap {
   put_file: { params: { roomId: string; name: string; data: string }; result: { path: string } };
   /** A file the hub keeps, dropped by the user or attached by an agent; `data` is base64. */
   get_file: { params: { path: string }; result: { data: string } };
-  create_room: { params: { title: string; projectId?: string }; result: { room: Room } };
+  create_room: { params: { title: string }; result: { room: Room } };
   /** Any room; a directory room keeps the new name too. */
   rename_room: { params: { roomId: string; title: string }; result: { room: Room } };
   /** Moves a live session into any room; a session is in one room at a time. */
@@ -82,20 +82,30 @@ export const CHAT_COMMAND_NAMES = [
 const _allChatCommandsListed: Exclude<ChatCommandName, (typeof CHAT_COMMAND_NAMES)[number]> extends never ? true : never = true;
 void _allChatCommandsListed;
 
-/** Commands owned by the core server for projects and plugin data storage. */
-export interface CoreCommandMap {
+type ForwardedChatCommands = {
+  [K in Exclude<ChatCommandName, "authenticate" | "ping" | "create_room">]: {
+    params: ChatCommandMap[K]["params"] & { machine?: string };
+    result: ChatCommandMap[K]["result"];
+  };
+};
+
+/** Commands owned by the core server for projects, plugin data storage, and project-scoped room creation. */
+export interface CoreOnlyCommandMap {
   list_projects: { params: Record<string, never>; result: { projects: Project[] } };
+  /** Adds a project or un-archives an archived one at the same path and machine. */
   add_project: { params: { title?: string; path: string; machine?: string }; result: { project: Project } };
   rename_project: { params: { projectId: string; title: string }; result: { project: Project } };
   remove_project: { params: { projectId: string }; result: { project: Project } };
+  create_room: { params: { title: string; projectId?: string; machine?: string }; result: { room: Room } };
   get_plugin_data: { params: { pluginId: string; projectId: string }; result: { entry: PluginDataEntry | null } };
+  /** `expectedRevision: 0` creates a new entry; any mismatch rejects with conflict. */
   set_plugin_data: {
     params: { pluginId: string; projectId: string; data: unknown; expectedRevision: number };
     result: { entry: PluginDataEntry };
   };
 }
 
-export interface CommandMap extends ChatCommandMap, CoreCommandMap {}
+export type CommandMap = Pick<ChatCommandMap, "authenticate" | "ping"> & ForwardedChatCommands & CoreOnlyCommandMap;
 
 export type CommandName = keyof CommandMap;
 
@@ -150,12 +160,14 @@ export const CHAT_EVENT_NAMES = [
 const _allChatEventsListed: Exclude<ChatEventName, (typeof CHAT_EVENT_NAMES)[number]> extends never ? true : never = true;
 void _allChatEventsListed;
 
-export interface CoreEventMap {
+export interface CoreOnlyEventMap {
   projects_snapshot: { projects: Project[] };
   plugin_data_updated: { entry: PluginDataEntry };
+  peer_status_changed: ChatEventMap["peer_status_changed"] & { machine?: string };
+  room_paused: ChatEventMap["room_paused"] & { machine?: string };
 }
 
-export interface EventMap extends ChatEventMap, CoreEventMap {}
+export type EventMap = Omit<ChatEventMap, "peer_status_changed" | "room_paused"> & CoreOnlyEventMap;
 
 export type EventName = keyof EventMap;
 

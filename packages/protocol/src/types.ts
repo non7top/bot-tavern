@@ -83,6 +83,8 @@ export interface Room {
   title: string;
   /** Project this room belongs to, when assigned by the core. */
   projectId?: string | null;
+  /** Chat integration / machine hosting this room, when forwarded by the core. */
+  machine?: string;
   /** Made by the user; its members are invited, not grouped by directory. */
   custom: boolean;
   maxAutoTurns: number;
@@ -114,6 +116,8 @@ export interface ChatMessage {
   /** The short number agents name it by. */
   ref?: number;
   roomId: string;
+  /** Chat integration / machine hosting this room, when forwarded by the core. */
+  machine?: string;
   sender: Sender;
   target: string;
   content: string;
