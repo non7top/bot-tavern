@@ -26,6 +26,6 @@
   },
   "dependencies": {
     "@bot-tavern/protocol": "0.0.0",
-    "noise-nk": "^0.2.0"
+    "noise-nk": "^0.2.1"
   }
 }
