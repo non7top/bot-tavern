@@ -9,6 +9,7 @@ import type {
   ServerCapabilities,
 } from "@bot-tavern/protocol";
 import { CoreError, ERR_UNAVAILABLE } from "./errors.js";
+import type { HostInvokeRequest, HostRunner } from "./hostRunner.js";
 import { PluginDataStore } from "./pluginData.js";
 import { ProjectStore } from "./projects.js";
 
@@ -28,6 +29,7 @@ export interface CoreOptions {
   pluginDataDir?: string;
   version?: string;
   capabilities?: Partial<ServerCapabilities>;
+  hostRunner?: HostRunner;
   now?: () => number;
 }
 
@@ -40,12 +42,14 @@ export class Core {
   private readonly now: () => number;
   private baseCapabilities: ServerCapabilities;
   private chatBridge: ChatBridge | null = null;
+  private hostRunner: HostRunner | null;
 
   constructor(options: CoreOptions = {}) {
     this.projects = new ProjectStore(options.projectsPath);
     this.pluginData = new PluginDataStore(options.pluginDataDir);
     this.version = options.version ?? "0.0.0";
     this.now = options.now ?? Date.now;
+    this.hostRunner = options.hostRunner ?? null;
     this.baseCapabilities = {
       projects: true,
       pluginData: true,
@@ -57,11 +61,19 @@ export class Core {
   }
 
   capabilities(): ServerCapabilities {
-    return { ...this.baseCapabilities, chat: this.chatBridge !== null || this.baseCapabilities.chat };
+    return {
+      ...this.baseCapabilities,
+      chat: this.chatBridge !== null || this.baseCapabilities.chat,
+      hostRunner: this.hostRunner !== null || this.baseCapabilities.hostRunner,
+    };
   }
 
   setChatBridge(bridge: ChatBridge | null): void {
     this.chatBridge = bridge;
+  }
+
+  setHostRunner(runner: HostRunner | null): void {
+    this.hostRunner = runner;
   }
 
   subscribe(listener: (event: CoreEvent) => void): () => void {
@@ -130,5 +142,12 @@ export class Core {
       throw new CoreError(ERR_UNAVAILABLE, "no chat integration connected");
     }
     return this.chatBridge.call(method, params);
+  }
+
+  invokeHost(request: HostInvokeRequest): Promise<unknown> {
+    if (!this.hostRunner) {
+      throw new CoreError(ERR_UNAVAILABLE, "no host runner configured");
+    }
+    return this.hostRunner.invoke(request);
   }
 }

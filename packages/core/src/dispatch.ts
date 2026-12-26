@@ -53,6 +53,14 @@ const handlers: Handlers = {
   set_plugin_data: (core, p) => ({
     entry: core.setPluginData(str(p, "pluginId"), str(p, "projectId"), p.data, int(p, "expectedRevision")),
   }),
+  host_invoke: async (core, p) => ({
+    result: await core.invokeHost({
+      pluginId: str(p, "pluginId"),
+      op: str(p, "op"),
+      payload: p.payload,
+      machine: optStr(p, "machine"),
+    }),
+  }),
   list_rooms: forward("list_rooms"),
   list_messages: forward("list_messages"),
   send_message: forward("send_message"),

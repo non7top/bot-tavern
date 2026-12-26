@@ -103,6 +103,10 @@ export interface CoreOnlyCommandMap {
     params: { pluginId: string; projectId: string; data: unknown; expectedRevision: number };
     result: { entry: PluginDataEntry };
   };
+  host_invoke: {
+    params: { pluginId: string; op: string; payload?: unknown; machine?: string };
+    result: { result: unknown };
+  };
 }
 
 export type CommandMap = Pick<ChatCommandMap, "authenticate" | "ping"> & ForwardedChatCommands & CoreOnlyCommandMap;
@@ -118,6 +122,7 @@ export const COMMAND_NAMES = [
   "remove_project",
   "get_plugin_data",
   "set_plugin_data",
+  "host_invoke",
 ] as const satisfies readonly CommandName[];
 
 const _allCommandsListed: Exclude<CommandName, (typeof COMMAND_NAMES)[number]> extends never ? true : never = true;

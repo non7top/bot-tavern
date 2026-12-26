@@ -8,6 +8,7 @@ import { clientKeyId, connectClient, createIdentity, fetchHubKey } from "@bot-ta
 import { afterEach, describe, expect, it } from "vitest";
 import { Core } from "./core.js";
 import { ERR_CONFLICT, ERR_METHOD, ERR_UNAVAILABLE } from "./errors.js";
+import { createDefaultHostRunner } from "./hostRunner.js";
 import { CoreInProcessClient, CoreServer, InProcessRpcError } from "./server.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -246,5 +247,34 @@ describe("CoreServer transports", () => {
     expect(projects).toEqual([]);
     expect(snapshots.length).toBeGreaterThanOrEqual(2);
     expect(pluginUpdates).toHaveLength(1);
+  });
+
+  it("advertises hostRunner capability and handles host_invoke over RPC", async () => {
+    const hostRunner = createDefaultHostRunner({
+      targets: { wsl: { kind: "wsl", distro: "ubuntu" } },
+      exec: async () => ({
+        stdout: '{"ok":true,"data":{"hits":[{"id":"s1"}]},"page":{"next_cursor":null},"warnings":[]}',
+        stderr: "",
+        code: 0,
+      }),
+    });
+    const core = new Core({ hostRunner });
+    const client = new CoreInProcessClient(core);
+    cleanups.push(() => client.stop());
+
+    await client.start();
+    expect(client.capabilities?.hostRunner).toBe(true);
+
+    const { result } = await client.call("host_invoke", {
+      pluginId: "asg",
+      op: "search",
+      payload: { query: "test" },
+    });
+    expect(result).toEqual({
+      ok: true,
+      data: { hits: [{ id: "s1" }] },
+      nextCursor: null,
+      warnings: [],
+    });
   });
 });

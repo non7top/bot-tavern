@@ -14,6 +14,7 @@ describe("protocol allowlists", () => {
       "remove_project",
       "get_plugin_data",
       "set_plugin_data",
+      "host_invoke",
     ] as const) {
       expect(COMMAND_NAMES).toContain(coreCmd);
     }
