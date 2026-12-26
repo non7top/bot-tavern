@@ -10,6 +10,7 @@ import { GLOBAL_PROJECT_ID } from "@bot-tavern/protocol";
 import type { ComponentType } from "react";
 import type { Store } from "../renderer/store.js";
 import { AsgPanel } from "./asg/Panel.js";
+import { ChatsPanel } from "./chats/Panel.js";
 
 export type PluginScope = "project" | "global";
 export type ContextPeer = Room["peers"][number];
@@ -46,6 +47,14 @@ export interface Plugin {
 }
 
 export const PLUGINS: readonly Plugin[] = [
+  {
+    id: "chats",
+    title: "Chats",
+    description: "Chat rooms, direct agent @mentions, delivery receipts, and attachments.",
+    scope: "project",
+    defaultEnabled: true,
+    Panel: ChatsPanel,
+  },
   {
     id: "asg",
     title: "Session search",
@@ -95,21 +104,38 @@ export function createPluginContext({ plugin, store, invokeHost, openPlugin }: C
 }
 
 const KEY = "bot-tavern.plugins";
+const KNOWN_KEY = "bot-tavern.plugins.known";
 
 export function loadEnabled(storage: Pick<Storage, "getItem">): string[] {
+  const defaults = PLUGINS.filter((p) => p.defaultEnabled).map((p) => p.id);
   const raw = storage.getItem(KEY);
   if (raw === null) {
-    return PLUGINS.filter((p) => p.defaultEnabled).map((p) => p.id);
+    return defaults;
   }
   try {
     const saved: unknown = JSON.parse(raw);
     if (!Array.isArray(saved)) {
-      return PLUGINS.filter((p) => p.defaultEnabled).map((p) => p.id);
+      return defaults;
     }
-    return PLUGINS.filter((p) => saved.includes(p.id)).map((p) => p.id);
+    const knownRaw = storage.getItem(KNOWN_KEY);
+    let known = new Set<string>();
+    if (knownRaw !== null) {
+      try {
+        const parsedKnown: unknown = JSON.parse(knownRaw);
+        if (Array.isArray(parsedKnown)) {
+          known = new Set(parsedKnown.filter((id): id is string => typeof id === "string"));
+        }
+      } catch {
+        // damaged known set falls back to enabling new default plugins
+      }
+    }
+    return PLUGINS.filter((p) => saved.includes(p.id) || (p.defaultEnabled && !known.has(p.id))).map((p) => p.id);
   } catch {
-    return PLUGINS.filter((p) => p.defaultEnabled).map((p) => p.id);
+    return defaults;
   }
 }
 
-export const saveEnabled = (storage: Pick<Storage, "setItem">, ids: readonly string[]) => storage.setItem(KEY, JSON.stringify(ids));
+export const saveEnabled = (storage: Pick<Storage, "setItem">, ids: readonly string[]) => {
+  storage.setItem(KEY, JSON.stringify(ids));
+  storage.setItem(KNOWN_KEY, JSON.stringify(PLUGINS.map((p) => p.id)));
+};
