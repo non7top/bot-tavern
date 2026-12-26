@@ -163,6 +163,8 @@ void _allChatEventsListed;
 export interface CoreOnlyEventMap {
   projects_snapshot: { projects: Project[] };
   plugin_data_updated: { entry: PluginDataEntry };
+  /** Emitted when a downstream chat integration reconnects so apps re-read `list_messages` cleanly. */
+  chat_resync: { machine: string };
   peer_status_changed: ChatEventMap["peer_status_changed"] & { machine?: string };
   room_paused: ChatEventMap["room_paused"] & { machine?: string };
 }
@@ -175,6 +177,7 @@ export const EVENT_NAMES = [
   ...CHAT_EVENT_NAMES,
   "projects_snapshot",
   "plugin_data_updated",
+  "chat_resync",
 ] as const satisfies readonly EventName[];
 
 const _allEventsListed: Exclude<EventName, (typeof EVENT_NAMES)[number]> extends never ? true : never = true;

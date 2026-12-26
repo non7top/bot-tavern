@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Journal, type Transport } from "@bot-tavern/hub-core";
 import { Hub, HubServer } from "@bot-tavern/hub";
-import { PROTOCOL_VERSION, type PeerInfo, type Room } from "@bot-tavern/protocol";
+import { Journal, type Transport } from "@bot-tavern/hub-core";
+import { type PeerInfo, PROTOCOL_VERSION, type Room } from "@bot-tavern/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatPool, type ChatClientLike, type ChatTarget } from "./chatPool.js";
 import { Core } from "./core.js";
@@ -26,7 +26,6 @@ function makeFakeChatClient(initialRooms: Room[]): {
   client: ChatClientLike;
   emit: (name: string, params: unknown) => void;
   setState: (state: "connecting" | "connected" | "disconnected" | "stopped") => void;
-  setRooms: (rooms: Room[]) => void;
   addMessage: (roomId: string, text: string, createdAt: number) => void;
   calls: Array<{ method: string; params: unknown }>;
 } {
@@ -54,9 +53,6 @@ function makeFakeChatClient(initialRooms: Room[]): {
     calls,
     emit,
     setState,
-    setRooms: (next) => {
-      rooms = next.map((r) => ({ ...r }));
-    },
     addMessage: (roomId, text, createdAt) => {
       const list = messages.get(roomId) ?? [];
       list.push({
@@ -108,6 +104,11 @@ function makeFakeChatClient(initialRooms: Room[]): {
           rooms.push(room);
           return { room } as never;
         }
+        if (method === "close_room") {
+          const { roomId } = params as { roomId: string };
+          rooms = rooms.filter((r) => r.id !== roomId);
+          return {} as never;
+        }
         if (method === "rename_room") {
           const { roomId, title } = params as { roomId: string; title: string };
           const room = rooms.find((r) => r.id === roomId);
@@ -119,6 +120,13 @@ function makeFakeChatClient(initialRooms: Room[]): {
         }
         if (method === "send_message") {
           return { messageId: `m-${seq++}` } as never;
+        }
+        if (method === "set_rules") {
+          const { rules } = params as { rules: string };
+          return { rules, defaultRules: "default", custom: true } as never;
+        }
+        if (method === "set_hub_settings") {
+          return { batchUnaddressed: true } as never;
         }
         throw new Error(`unexpected method ${method}`);
       },
@@ -155,7 +163,7 @@ afterEach(async () => {
 });
 
 describe("ChatPool integration", () => {
-  it("loads non-archived projects, connects to a real HubServer via @bot-tavern/client, and catches up after reconnect", async () => {
+  it("loads non-archived projects, connects to a real HubServer via @bot-tavern/client, and signals resync after reconnect", async () => {
     const dir = tempDir();
     const repoDir = path.join(dir, "repo-a");
     const archivedDir = path.join(dir, "repo-archived");
@@ -186,7 +194,6 @@ describe("ChatPool integration", () => {
       projectsPath: path.join(dir, "projects.json"),
       pluginDataDir: path.join(dir, "plugin-data"),
     });
-    // Pre-register an archived project so discovery keeps it archived, and one standalone non-archived project.
     const kept = core.projects.add({ path: path.join(dir, "preloaded"), title: "Preloaded", machine: "linux" }, 10);
     const arch = core.projects.add({ path: realArchivedDir, title: "ArchivedRepo", machine: "linux" }, 11);
     core.projects.archive(arch.id);
@@ -197,21 +204,19 @@ describe("ChatPool integration", () => {
 
     const appClient = new CoreInProcessClient(core);
     cleanups.push(() => appClient.stop());
-    const receivedEvents: Array<{ id: string; content: string; machine?: string }> = [];
-    appClient.on("message_created", ({ message }) => {
-      receivedEvents.push({ id: message.id, content: message.content, machine: message.machine });
-    });
+    const replayedEvents: string[] = [];
+    const resyncs: string[] = [];
+    appClient.on("message_created", ({ message }) => replayedEvents.push(message.content));
+    appClient.on("chat_resync", ({ machine }) => resyncs.push(machine));
     await appClient.start();
     expect(appClient.capabilities?.chat).toBe(true);
 
-    // Wait briefly for initial syncOnConnect list_rooms to discover repo-a while keeping ArchivedRepo archived.
     await new Promise((resolve) => setTimeout(resolve, 40));
     const { projects } = await appClient.call("list_projects", {});
     expect(projects.map((p) => p.id)).toContain(kept.id);
     expect(projects.some((p) => p.path === realRepoDir && !p.archived)).toBe(true);
     expect(projects.some((p) => p.path === realArchivedDir)).toBe(false);
 
-    // Forward send_message and list_messages through Core, keeping machine tags intact.
     const { rooms } = await appClient.call("list_rooms", {});
     const repoRoom = rooms.find((r) => r.id === realRepoDir);
     expect(repoRoom?.machine).toBe("linux");
@@ -221,7 +226,8 @@ describe("ChatPool integration", () => {
     const firstList = await appClient.call("list_messages", { roomId: realRepoDir });
     expect(firstList.messages.some((m) => m.content === "hello from core" && m.machine === "linux")).toBe(true);
 
-    // Simulate chat integration restart (socket drop + message logged directly to journal during downtime) and verify reconnect catch-up.
+    // Simulate chat integration restart + message written during downtime -> emits chat_resync (not flooded message_created).
+    replayedEvents.length = 0;
     await server.close();
     const journal2 = new Journal(path.join(dir, "journal.db"));
     journal2.close();
@@ -231,18 +237,21 @@ describe("ChatPool integration", () => {
     cleanups.push(() => server2.close());
 
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("timed out waiting for reconnect catch-up")), 4000);
+      const timer = setTimeout(() => reject(new Error("timed out waiting for chat_resync")), 4000);
       const check = setInterval(() => {
-        if (receivedEvents.some((e) => e.content === "missed while disconnected" && e.machine === "linux")) {
+        if (resyncs.includes("linux")) {
           clearInterval(check);
           clearTimeout(timer);
           resolve();
         }
       }, 25);
     });
+    expect(replayedEvents).toEqual([]);
+    const caughtUp = await appClient.call("list_messages", { roomId: realRepoDir });
+    expect(caughtUp.messages.some((m) => m.content === "missed while disconnected" && m.machine === "linux")).toBe(true);
   });
 
-  it("disambiguates colliding roomIds across machines, keeps room renames in chat, and persists custom room projectId", async () => {
+  it("disambiguates roomIds across machines, prunes closed rooms, and fans out prefs", async () => {
     const dir = tempDir();
     const fakeWsl = makeFakeChatClient([emptyRoom("/work/app", "app")]);
     const fakeRemote = makeFakeChatClient([emptyRoom("/work/app", "app")]);
@@ -279,6 +288,11 @@ describe("ChatPool integration", () => {
     await appClient.call("send_message", { roomId: "/work/app", text: "to wsl", machine: "wsl" });
     expect(fakeWsl.calls.at(-1)).toEqual({ method: "send_message", params: { roomId: "/work/app", text: "to wsl" } });
 
+    // Broadcast prefs fan out to all connected integrations when machine is omitted.
+    await appClient.call("set_rules", { rules: "custom rules" });
+    expect(fakeWsl.calls.some((c) => c.method === "set_rules")).toBe(true);
+    expect(fakeRemote.calls.some((c) => c.method === "set_rules")).toBe(true);
+
     // Project rename updates project.title only; chat room rename stays on the integration.
     const { projects } = await appClient.call("list_projects", {});
     const wslProj = projects.find((p) => p.machine === "wsl" && p.path === "/work/app");
@@ -289,22 +303,29 @@ describe("ChatPool integration", () => {
     await appClient.call("rename_room", { roomId: "/work/app", title: "Room Custom Name", machine: "wsl" });
     expect((await appClient.call("list_projects", {})).projects.find((p) => p.id === wslProj.id)?.title).toBe("WSL App");
 
-    // create_room with projectId strips projectId from chat integration call and persists mapping.
+    // create_room with projectId strips projectId and persists mapping; close_room prunes it immediately.
     const created = await appClient.call("create_room", { title: "Task 1", projectId: wslProj.id, machine: "wsl" });
     expect(fakeWsl.calls.at(-1)).toEqual({ method: "create_room", params: { title: "Task 1" } });
     expect(created.room.projectId).toBe(wslProj.id);
     expect(created.room.machine).toBe("wsl");
 
-    // Catch-up on reconnect for fake client.
+    const snapshots: Room[][] = [];
+    appClient.on("rooms_snapshot", ({ rooms }) => snapshots.push(rooms));
+    await appClient.call("close_room", { roomId: created.room.id, machine: "wsl" });
+    expect(snapshots.at(-1)?.some((r) => r.id === created.room.id)).toBe(false);
+
+    // Fake reconnect emits chat_resync without flooding message_created.
     fakeWsl.setState("disconnected");
     fakeWsl.addMessage("/work/app", "caught up", 500);
-    const replayed: string[] = [];
-    appClient.on("message_created", ({ message }) => replayed.push(`${message.machine}:${message.content}`));
+    const resyncs: string[] = [];
+    const createdEvents: string[] = [];
+    appClient.on("chat_resync", ({ machine }) => resyncs.push(machine));
+    appClient.on("message_created", ({ message }) => createdEvents.push(message.content));
     fakeWsl.setState("connected");
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(replayed).toContain("wsl:caught up");
+    expect(resyncs).toEqual(["wsl"]);
+    expect(createdEvents).toEqual([]);
 
-    // Validate PROTOCOL_VERSION export stays referenced cleanly.
     expect(PROTOCOL_VERSION).toBe(1);
   });
 });

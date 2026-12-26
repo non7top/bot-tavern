@@ -40,8 +40,6 @@ interface Integration {
   readonly client: ChatClientLike;
   rooms: Room[];
   hadConnected: boolean;
-  readonly lastSeenAt: Map<string, number>;
-  readonly seenIds: Set<string>;
 }
 
 type ForwardedMethod = Exclude<ChatCommandName, "authenticate" | "ping">;
@@ -60,6 +58,8 @@ const ROOM_SCOPED: ReadonlySet<string> = new Set([
   "set_default_responder",
   "set_role_prompt",
 ]);
+
+const BROADCAST_PREFS: ReadonlySet<string> = new Set(["set_rules", "reset_rules", "set_hub_settings", "set_agent_role"]);
 
 function keyFor(machine: string, roomId: string): string {
   return `${machine}\0${roomId}`;
@@ -99,7 +99,7 @@ function saveRoomProjects(filePath: string | undefined, map: ReadonlyMap<string,
   fs.renameSync(temp, filePath);
 }
 
-/** Connects `Core` to one or more chat integrations via `@bot-tavern/client` and bridges rooms, commands, and catch-up. */
+/** Connects `Core` to one or more chat integrations via `@bot-tavern/client` and bridges rooms, commands, and resyncs. */
 export class ChatPool implements ChatBridge {
   private readonly integrations = new Map<string, Integration>();
   private readonly roomProjects: Map<string, string>;
@@ -137,8 +137,6 @@ export class ChatPool implements ChatBridge {
       client,
       rooms: [],
       hadConnected: false,
-      lastSeenAt: new Map(),
-      seenIds: new Set(),
     };
     this.integrations.set(machine, entry);
     this.wire(entry);
@@ -172,7 +170,7 @@ export class ChatPool implements ChatBridge {
         this.applyRooms(target, rooms);
         return { rooms: target.rooms.map((r) => this.decorateRoom(target.machine, r)) } as CommandMap[K]["result"];
       }
-      const connected = [...this.integrations.values()].filter((i) => i.client.state === "connected");
+      const connected = this.connectedIntegrations();
       if (connected.length === 0) {
         throw new CoreError(ERR_UNAVAILABLE, "no chat integration connected");
       }
@@ -201,9 +199,20 @@ export class ChatPool implements ChatBridge {
       return { room: this.decorateRoom(target.machine, result.room) } as CommandMap[K]["result"];
     }
 
+    if (!machine && BROADCAST_PREFS.has(method)) {
+      const connected = this.connectedIntegrations();
+      if (connected.length === 0) {
+        throw new CoreError(ERR_UNAVAILABLE, "no chat integration connected");
+      }
+      const results = await Promise.all(
+        connected.map((entry) => entry.client.call(method, rest as ChatCommandMap[K]["params"])),
+      );
+      return results[0] as CommandMap[K]["result"];
+    }
+
     const target = this.resolveTarget(method, rest, machine);
     const result = await target.client.call(method, rest as ChatCommandMap[K]["params"]);
-    return this.decorateResult(target, method, result);
+    return this.decorateResult(target, method, rest, result);
   }
 
   private wire(entry: Integration): void {
@@ -213,11 +222,11 @@ export class ChatPool implements ChatBridge {
         this.core.emit("rooms_snapshot", { rooms: this.listRooms() });
       }),
       entry.client.on("message_created", ({ message }) => {
-        this.trackMessage(entry, message);
+        this.messageMachines.set(message.id, entry.machine);
         this.core.emit("message_created", { message: this.decorateMessage(entry.machine, message) });
       }),
       entry.client.on("message_updated", ({ message }) => {
-        this.trackMessage(entry, message);
+        this.messageMachines.set(message.id, entry.machine);
         this.core.emit("message_updated", { message: this.decorateMessage(entry.machine, message) });
       }),
       entry.client.on("peer_status_changed", (params) => {
@@ -248,18 +257,8 @@ export class ChatPool implements ChatBridge {
     const { rooms } = await entry.client.call("list_rooms", {});
     this.applyRooms(entry, rooms);
     this.core.emit("rooms_snapshot", { rooms: this.listRooms() });
-    if (!isReconnect) {
-      return;
-    }
-    for (const room of entry.rooms) {
-      const { messages } = await entry.client.call("list_messages", { roomId: room.id, limit: 200 });
-      const missed = messages
-        .filter((m) => !entry.seenIds.has(m.id))
-        .sort((a, b) => a.createdAt - b.createdAt);
-      for (const message of missed) {
-        this.trackMessage(entry, message);
-        this.core.emit("message_created", { message: this.decorateMessage(entry.machine, message) });
-      }
+    if (isReconnect) {
+      this.core.emit("chat_resync", { machine: entry.machine });
     }
   }
 
@@ -301,30 +300,22 @@ export class ChatPool implements ChatBridge {
     return { ...message, machine };
   }
 
-  private trackMessage(entry: Integration, message: ChatMessage): void {
-    entry.seenIds.add(message.id);
-    this.messageMachines.set(message.id, entry.machine);
-    const prev = entry.lastSeenAt.get(message.roomId) ?? 0;
-    if (message.createdAt > prev) {
-      entry.lastSeenAt.set(message.roomId, message.createdAt);
-    }
-  }
-
   private decorateResult<K extends ForwardedMethod>(
     entry: Integration,
     method: K,
+    rest: Record<string, unknown>,
     result: ChatCommandMap[K]["result"],
   ): CommandMap[K]["result"] {
     if (method === "list_messages") {
       const { messages } = result as ChatCommandMap["list_messages"]["result"];
       for (const m of messages) {
-        this.trackMessage(entry, m);
+        this.messageMachines.set(m.id, entry.machine);
       }
       return { messages: messages.map((m) => this.decorateMessage(entry.machine, m)) } as CommandMap[K]["result"];
     }
     if (method === "react" || method === "resolve_message") {
       const { message } = result as ChatCommandMap["react"]["result"];
-      this.trackMessage(entry, message);
+      this.messageMachines.set(message.id, entry.machine);
       return { message: this.decorateMessage(entry.machine, message) } as CommandMap[K]["result"];
     }
     if (typeof result === "object" && result !== null && "room" in result) {
@@ -332,11 +323,19 @@ export class ChatPool implements ChatBridge {
       this.upsertRoom(entry, room);
       return { room: this.decorateRoom(entry.machine, room) } as CommandMap[K]["result"];
     }
-    if (method === "close_room") {
-      // Closed room is removed on next rooms_snapshot; prune locally right away too.
+    if (method === "close_room" && typeof rest.roomId === "string") {
+      const roomId = rest.roomId;
+      entry.rooms = entry.rooms.filter((r) => r.id !== roomId);
+      if (this.roomProjects.delete(keyFor(entry.machine, roomId))) {
+        saveRoomProjects(this.options.roomProjectsPath, this.roomProjects);
+      }
       this.core.emit("rooms_snapshot", { rooms: this.listRooms() });
     }
     return result as CommandMap[K]["result"];
+  }
+
+  private connectedIntegrations(): Integration[] {
+    return [...this.integrations.values()].filter((i) => i.client.state === "connected");
   }
 
   private projectMachine(projectId?: string): string | undefined {
@@ -358,7 +357,7 @@ export class ChatPool implements ChatBridge {
     if (machine) {
       return this.mustIntegration(machine);
     }
-    const connected = [...this.integrations.values()].filter((i) => i.client.state === "connected");
+    const connected = this.connectedIntegrations();
     if (connected.length === 0) {
       throw new CoreError(ERR_UNAVAILABLE, "no chat integration connected");
     }

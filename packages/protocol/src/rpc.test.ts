@@ -26,6 +26,7 @@ describe("protocol allowlists", () => {
     }
     expect(EVENT_NAMES).toContain("projects_snapshot");
     expect(EVENT_NAMES).toContain("plugin_data_updated");
+    expect(EVENT_NAMES).toContain("chat_resync");
   });
 
   it("scopes projectId and machine qualifiers to core-facing contracts", () => {
