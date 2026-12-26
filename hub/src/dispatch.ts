@@ -1,6 +1,6 @@
 import {
-  type CommandMap,
-  type CommandName,
+  type ChatCommandMap,
+  type ChatCommandName,
   HUB_PEER_NAME,
   type MessageAction,
   PROTOCOL_VERSION,
@@ -55,7 +55,7 @@ function optBool(p: Params, key: string): boolean | undefined {
 const ACTIONS: readonly string[] = ["release", "archive", "assign"] satisfies MessageAction[];
 
 type Handlers = {
-  [K in CommandName]: (hub: Hub, p: Params) => CommandMap[K]["result"] | Promise<CommandMap[K]["result"]>;
+  [K in ChatCommandName]: (hub: Hub, p: Params) => ChatCommandMap[K]["result"] | Promise<ChatCommandMap[K]["result"]>;
 };
 
 /** One entry per protocol command; the type makes a missing or mistyped one a compile error. */
@@ -113,5 +113,5 @@ export async function dispatch(hub: Hub, method: string, params: unknown): Promi
   if (params !== undefined && (typeof params !== "object" || params === null || Array.isArray(params))) {
     throw invalid("params must be an object");
   }
-  return handlers[method as CommandName](hub, (params ?? {}) as Params);
+  return handlers[method as ChatCommandName](hub, (params ?? {}) as Params);
 }
