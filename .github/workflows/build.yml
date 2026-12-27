@@ -2,6 +2,8 @@ name: build
 
 on:
   pull_request:
+    # edited: the predicted version in the artifact names depends on the PR title.
+    types: [opened, synchronize, reopened, edited]
     branches: [master]
   workflow_dispatch:
 
@@ -32,11 +34,44 @@ jobs:
   # The same steps the release runs, so a change that breaks the npx package or the Windows build fails here.
   package:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     env:
       RUN_FLAGS: -T
-      VERSION: 0.0.0-ci
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Record the checked-out commit
+        id: checked_out
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Predict next version
+        id: predict
+        if: github.event_name == 'pull_request'
+        uses: non7top/release-please-forecast@v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          post-comment: 'false'
+
+      # The forecast leaves the tree on its own preview-merge branch.
+      - name: Restore the merge result for the build
+        run: git checkout "${{ steps.checked_out.outputs.sha }}"
+
+      - name: Choose the build version
+        env:
+          PREDICTED: ${{ steps.predict.outputs.version }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$PREDICTED" ]; then
+            echo "VERSION=$PREDICTED-rc$PR" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=0.0.0-g${HEAD_SHA:0:7}" >> "$GITHUB_ENV"
+          fi
+          echo "SHORT_SHA=${HEAD_SHA:0:7}" >> "$GITHUB_ENV"
 
       - name: Build container images
         run: make image image-win
@@ -58,3 +93,34 @@ jobs:
 
       - name: Build the Windows installer and portable exe
         run: make pack-app VERSION="$VERSION"
+
+      - name: Upload the installer
+        id: setup
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/release/bot-tavern-${{ env.VERSION }}-setup.exe
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload the portable exe
+        id: portable
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/release/bot-tavern-${{ env.VERSION }}-portable.exe
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      # A fork's token is read-only, so it cannot comment.
+      - name: Comment download links on the PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          SETUP_URL: ${{ steps.setup.outputs.artifact-url }}
+          PORTABLE_URL: ${{ steps.portable.outputs.artifact-url }}
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Windows build ready for \`$SHORT_SHA\`:
+          - [bot-tavern-$VERSION-setup.exe]($SETUP_URL)
+          - [bot-tavern-$VERSION-portable.exe]($PORTABLE_URL)"
