@@ -73,7 +73,7 @@ export function ChatsPanel({ context }: PluginPanelProps) {
   return (
     <>
       <RoomHeader
-        key={room.id}
+        key={`header:${room.id}`}
         room={room}
         invitable={invitable}
         onMention={mention}
@@ -87,7 +87,7 @@ export function ChatsPanel({ context }: PluginPanelProps) {
         onCloseRoom={(roomId) => store.closeRoom(roomId)}
       />
       <Feed
-        key={room.id}
+        key={`feed:${room.id}`}
         messages={messages}
         outbox={state.outbox.filter((e) => e.roomId === room.id)}
         connected={connected}
