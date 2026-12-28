@@ -1,14 +1,15 @@
-import type {
-  ChatCommandName,
-  CommandMap,
-  EventMap,
-  EventName,
-  PluginDataEntry,
-  Project,
-  Room,
-  ServerCapabilities,
+import {
+  type ChatCommandName,
+  type CommandMap,
+  type EventMap,
+  type EventName,
+  LAUNCHER_PLUGIN_ID,
+  type PluginDataEntry,
+  type Project,
+  type Room,
+  type ServerCapabilities,
 } from "@bot-tavern/protocol";
-import { CoreError, ERR_UNAVAILABLE } from "./errors.js";
+import { CoreError, ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND, ERR_UNAVAILABLE } from "./errors.js";
 import type { HostInvokeRequest, HostRunner } from "./hostRunner.js";
 import { PluginDataStore } from "./pluginData.js";
 import { ProjectStore } from "./projects.js";
@@ -30,6 +31,8 @@ export interface CoreOptions {
   version?: string;
   capabilities?: Partial<ServerCapabilities>;
   hostRunner?: HostRunner;
+  /** Who may launch agents: nobody (default), local peers, or network peers as well. */
+  spawn?: "off" | "local" | "network";
   now?: () => number;
 }
 
@@ -43,6 +46,7 @@ export class Core {
   private baseCapabilities: ServerCapabilities;
   private chatBridge: ChatBridge | null = null;
   private hostRunner: HostRunner | null;
+  private readonly spawn: NonNullable<CoreOptions["spawn"]>;
 
   constructor(options: CoreOptions = {}) {
     this.projects = new ProjectStore(options.projectsPath);
@@ -50,6 +54,7 @@ export class Core {
     this.version = options.version ?? "0.0.0";
     this.now = options.now ?? Date.now;
     this.hostRunner = options.hostRunner ?? null;
+    this.spawn = options.spawn ?? "off";
     this.baseCapabilities = {
       projects: true,
       pluginData: true,
@@ -60,11 +65,17 @@ export class Core {
     };
   }
 
-  capabilities(): ServerCapabilities {
+  private maySpawn(local: boolean): boolean {
+    return this.spawn === "network" || (local && this.spawn === "local");
+  }
+
+  /** `local` is false for a peer on the network port. */
+  capabilities(local = false): ServerCapabilities {
     return {
       ...this.baseCapabilities,
       chat: this.chatBridge !== null || this.baseCapabilities.chat,
       hostRunner: this.hostRunner !== null || this.baseCapabilities.hostRunner,
+      launcher: this.hostRunner !== null && this.maySpawn(local),
     };
   }
 
@@ -144,10 +155,29 @@ export class Core {
     return this.chatBridge.call(method, params);
   }
 
-  invokeHost(request: HostInvokeRequest): Promise<unknown> {
+  invokeHost(request: HostInvokeRequest, local = false): Promise<unknown> {
     if (!this.hostRunner) {
       throw new CoreError(ERR_UNAVAILABLE, "no host runner configured");
     }
-    return this.hostRunner.invoke(request);
+    if (request.pluginId !== LAUNCHER_PLUGIN_ID) {
+      return this.hostRunner.invoke(request);
+    }
+    if (!this.maySpawn(local)) {
+      throw new CoreError(ERR_METHOD, "launching agents is not enabled for this connection");
+    }
+    return this.hostRunner.invoke(request.op === "spawn_agent" ? this.inProject(request) : request);
+  }
+
+  /** Swaps the client's projectId for that project's machine and path. */
+  private inProject(request: HostInvokeRequest): HostInvokeRequest {
+    const { projectId, preset } = (request.payload ?? {}) as { projectId?: unknown; preset?: unknown };
+    if (typeof projectId !== "string") {
+      throw new CoreError(ERR_INVALID, "projectId must be a string");
+    }
+    const project = this.projects.get(projectId);
+    if (!project || project.archived) {
+      throw new CoreError(ERR_NOT_FOUND, `no active project ${projectId}`);
+    }
+    return { ...request, machine: project.machine, payload: { preset, cwd: project.path } };
   }
 }

@@ -32,15 +32,15 @@ const forward =
     core.forwardChat(method, params as CommandMap[K]["params"]);
 
 type Handlers = {
-  [K in CommandName]: (core: Core, p: Params) => CommandMap[K]["result"] | Promise<CommandMap[K]["result"]>;
+  [K in CommandName]: (core: Core, p: Params, local: boolean) => CommandMap[K]["result"] | Promise<CommandMap[K]["result"]>;
 };
 
 const handlers: Handlers = {
-  authenticate: (core, p) => {
+  authenticate: (core, p, local) => {
     if (int(p, "protocol") !== PROTOCOL_VERSION) {
       throw invalid(`this core speaks protocol ${PROTOCOL_VERSION}`);
     }
-    return { hubName: "core", hubVersion: core.version, capabilities: core.capabilities() };
+    return { hubName: "core", hubVersion: core.version, capabilities: core.capabilities(local) };
   },
   ping: () => ({}),
   list_projects: (core) => ({ projects: core.listProjects() }),
@@ -53,13 +53,11 @@ const handlers: Handlers = {
   set_plugin_data: (core, p) => ({
     entry: core.setPluginData(str(p, "pluginId"), str(p, "projectId"), p.data, int(p, "expectedRevision")),
   }),
-  host_invoke: async (core, p) => ({
-    result: await core.invokeHost({
-      pluginId: str(p, "pluginId"),
-      op: str(p, "op"),
-      payload: p.payload,
-      machine: optStr(p, "machine"),
-    }),
+  host_invoke: async (core, p, local) => ({
+    result: await core.invokeHost(
+      { pluginId: str(p, "pluginId"), op: str(p, "op"), payload: p.payload, machine: optStr(p, "machine") },
+      local,
+    ),
   }),
   list_rooms: forward("list_rooms"),
   list_messages: forward("list_messages"),
@@ -87,12 +85,12 @@ const handlers: Handlers = {
   resolve_message: forward("resolve_message"),
 };
 
-export async function dispatch(core: Core, method: string, params: unknown): Promise<unknown> {
+export async function dispatch(core: Core, method: string, params: unknown, local = false): Promise<unknown> {
   if (!Object.hasOwn(handlers, method)) {
     throw new CoreError(ERR_METHOD, `unknown method ${method}`);
   }
   if (params !== undefined && (typeof params !== "object" || params === null || Array.isArray(params))) {
     throw invalid("params must be an object");
   }
-  return handlers[method as CommandName](core, (params ?? {}) as Params);
+  return handlers[method as CommandName](core, (params ?? {}) as Params, local);
 }

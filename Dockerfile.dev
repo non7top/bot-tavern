@@ -5,6 +5,9 @@ LABEL local.repo="bot-tavern" local.purpose="dev and test image for the bot-tave
 ARG UID=1000
 ARG GID=1000
 
+# The launcher tests drive a real tmux.
+RUN apt-get update && apt-get install -y --no-install-recommends tmux && rm -rf /var/lib/apt/lists/*
+
 # Named volumes take their ownership from the image path, so create these owned by the host uid.
 RUN mkdir -p /cache/home /cache/npm /app/node_modules \
     && chown -R ${UID}:${GID} /cache /app/node_modules
