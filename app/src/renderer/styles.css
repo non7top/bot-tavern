@@ -1046,6 +1046,32 @@ button.mark {
   margin-top: 8px;
 }
 
+.preview {
+  display: block;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.preview img {
+  display: block;
+  max-width: min(100%, 360px);
+  max-height: 240px;
+  border-radius: 6px;
+}
+
+.preview.large {
+  cursor: zoom-out;
+}
+
+.preview.large img {
+  max-width: 100%;
+  max-height: none;
+}
+
 .reactions {
   display: flex;
   flex-wrap: wrap;

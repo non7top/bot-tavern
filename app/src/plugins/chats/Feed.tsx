@@ -1,13 +1,14 @@
 import { type ChatMessage, mixedProjects, parseMention, type PeerInfo, splitPayload } from "@bot-tavern/protocol";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentLook, peerDetails } from "../../renderer/agents.js";
-import { keptPaths } from "../../renderer/attachments.js";
+import { imageType, keptPaths } from "../../renderer/attachments.js";
 import { type DeliveryMark, deliveryMark, deliveryRows, outboxMark } from "../../renderer/delivery.js";
 import { MessageMarkdown, mentionsUser } from "../../renderer/Markdown.js";
 import { Payload } from "../../renderer/Payload.js";
 import { nearBottom } from "../../renderer/scroll.js";
 import type { QueuedMessage } from "../../renderer/state.js";
 import { FileButton } from "./FileButton.js";
+import { ImagePreview } from "./ImagePreview.js";
 import { Reactions } from "./Reactions.js";
 
 interface FeedProps {
@@ -190,9 +191,15 @@ function MessageView(props: { message: ChatMessage } & Omit<FeedProps, "messages
         <time>{new Date(message.createdAt).toLocaleTimeString()}</time>
       </header>
       <MessageMarkdown content={body} />
-      {keptPaths(message.content).map((path) => (
-        <FileButton key={path} path={path} />
-      ))}
+      {keptPaths(message.content).map((path) => {
+        const type = imageType(path);
+        return (
+          <Fragment key={path}>
+            {type && <ImagePreview path={path} type={type} connected={props.connected} />}
+            <FileButton path={path} />
+          </Fragment>
+        );
+      })}
       {frames.length > 0 && <Payload message={message} frames={frames} />}
       {failed.length > 0 && <div className="failures">Not delivered to {failed.map((d) => `@${d.handle} (${d.error ?? "error"})`).join(", ")}</div>}
       {message.state === "quarantined" && <Resolve {...props} />}
@@ -260,7 +267,7 @@ export function Feed(props: FeedProps) {
   const unseen = atBottom ? 0 : Math.max(0, count - seen);
   return (
     <div className="feed-wrap">
-      <div className="feed" ref={list} onScroll={onScroll}>
+      <div className="feed" ref={list} onScroll={onScroll} onLoadCapture={() => atBottom && toBottom()}>
         {props.onLoadOlder && more && props.messages.length >= page && (
           <button type="button" className="older" disabled={loading} onClick={() => void loadOlder()}>
             {loading ? "Loading..." : "Load older messages"}

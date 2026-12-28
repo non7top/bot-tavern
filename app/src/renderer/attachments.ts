@@ -19,6 +19,23 @@ export function keptPaths(content: string): string[] {
   return [...new Set(content.match(KEPT) ?? [])];
 }
 
+const IMAGE_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+};
+
+/** The type to preview a file as, or undefined when it is not a picture. */
+export function imageType(path: string): string | undefined {
+  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return Object.hasOwn(IMAGE_TYPES, extension) ? IMAGE_TYPES[extension] : undefined;
+}
+
 /** The file's own name, without the prefix the hub put on it. */
 export function fileName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1).replace(/^[0-9a-f]{8}-/, "");
