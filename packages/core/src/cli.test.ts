@@ -76,6 +76,19 @@ describe("bot-tavern-core CLI", () => {
     expect(id.stdout.trim()).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   });
 
+  it("advertises the launcher only with --allow-spawn, and refuses the network flag alone", async () => {
+    const dir = tempDir();
+    const args = ["--state-dir", path.join(dir, "state"), "--socket", path.join(dir, "core.sock"), "--no-chat"];
+    const alone = spawnSync(process.execPath, [CLI, "run", ...args, "--allow-network-spawn"], { encoding: "utf-8" });
+    expect(alone.status).toBe(1);
+    expect(alone.stderr).toContain("needs --allow-spawn");
+
+    const client = spawnRpc(["stdio", ...args, "--allow-spawn"]);
+    const auth = await client.call("authenticate", { token: "", protocol: PROTOCOL_VERSION });
+    expect(auth.result).toMatchObject({ capabilities: { launcher: true } });
+    client.child.stdin.end();
+  });
+
   it("bridges chat integrations via ChatPool when --chat-socket is configured", async () => {
     const dir = tempDir();
     const repoDir = path.join(dir, "repo");

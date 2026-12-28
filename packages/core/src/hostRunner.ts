@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { validatePluginId } from "@bot-tavern/protocol";
 import { CoreError, ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND, ERR_UNAVAILABLE } from "./errors.js";
+import { registerLauncherPlugin } from "./launcher.js";
 
 export interface HostInvokeRequest {
   pluginId: string;
@@ -321,5 +322,6 @@ export function registerAsgPlugin(runner: HostRunner): void {
 export function createDefaultHostRunner(options: HostRunnerOptions = {}): HostRunner {
   const runner = new HostRunner(options);
   registerAsgPlugin(runner);
+  registerLauncherPlugin(runner);
   return runner;
 }

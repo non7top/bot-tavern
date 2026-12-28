@@ -318,7 +318,7 @@ export class CoreServer {
       }
       return this.admin[method]?.((params ?? {}) as Record<string, unknown>);
     }
-    return dispatch(this.core, method, params);
+    return dispatch(this.core, method, params, peer.admin);
   }
 }
 

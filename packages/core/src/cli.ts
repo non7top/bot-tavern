@@ -11,7 +11,7 @@ import { type CorePaths, resolveCorePaths } from "./paths.js";
 import { CoreServer } from "./server.js";
 import { CORE_VERSION } from "./version.js";
 
-const USAGE = `usage: bot-tavern-core <command> [--socket PATH] [--state-dir DIR] [--chat-socket PATH] [--no-chat]
+const USAGE = `usage: bot-tavern-core <command> [--socket PATH] [--state-dir DIR] [--chat-socket PATH] [--no-chat] [--allow-spawn [--allow-network-spawn]]
 
   run [--listen HOST:PORT]   start Core on the local socket; with --listen, also on an encrypted network port
   stdio | attach             bridge JSON-RPC on stdin/stdout (attaches to a running Core on the state dir, or starts one)
@@ -20,6 +20,9 @@ const USAGE = `usage: bot-tavern-core <command> [--socket PATH] [--state-dir DIR
   allow KEYID [NAME]         let the client with that key id connect to the network port (Core must run with --listen)
   clients                    list the allowed client keys
   revoke KEYID               remove a client key and drop its connections
+
+  --allow-spawn              let local clients start and stop agents (tmux) in registered projects
+  --allow-network-spawn      with --allow-spawn, let clients on the network port do so too
 `;
 
 interface Parsed {
@@ -29,6 +32,7 @@ interface Parsed {
   listen: { host: string; port: number } | null;
   chatSocket?: string;
   noChat: boolean;
+  spawn: "off" | "local" | "network";
 }
 
 function parseListen(raw: string): { host: string; port: number } {
@@ -51,6 +55,8 @@ function parse(argv: string[]): Parsed {
   let listen: Parsed["listen"] = null;
   let chatSocket: string | undefined;
   let noChat = false;
+  let allowSpawn = false;
+  let allowNetworkSpawn = false;
   for (let i = 0; i < rest.length; i++) {
     const option = rest[i] as string;
     if (!option.startsWith("--")) {
@@ -59,6 +65,14 @@ function parse(argv: string[]): Parsed {
     }
     if (option === "--no-chat") {
       noChat = true;
+      continue;
+    }
+    if (option === "--allow-spawn") {
+      allowSpawn = true;
+      continue;
+    }
+    if (option === "--allow-network-spawn") {
+      allowNetworkSpawn = true;
       continue;
     }
     const value = rest[++i];
@@ -77,15 +91,20 @@ function parse(argv: string[]): Parsed {
       throw new Error(`unknown option ${option}`);
     }
   }
-  return { command, positional, paths: resolveCorePaths(env), listen, chatSocket, noChat };
+  if (allowNetworkSpawn && !allowSpawn) {
+    throw new Error("--allow-network-spawn needs --allow-spawn");
+  }
+  const spawn = allowNetworkSpawn ? "network" : allowSpawn ? "local" : "off";
+  return { command, positional, paths: resolveCorePaths(env), listen, chatSocket, noChat, spawn };
 }
 
-function createCoreRuntime(paths: CorePaths, options: { chatSocket?: string; noChat: boolean }) {
+function createCoreRuntime(paths: CorePaths, options: Pick<Parsed, "chatSocket" | "noChat" | "spawn">) {
   const core = new Core({
     projectsPath: paths.projectsPath,
     pluginDataDir: paths.pluginDataDir,
     version: CORE_VERSION,
     hostRunner: createDefaultHostRunner({ targets: { local: { kind: "local" } } }),
+    spawn: options.spawn,
   });
   let chatPool: ChatPool | null = null;
   if (!options.noChat) {
@@ -185,6 +204,9 @@ async function runStdio(paths: CorePaths, parsed: Parsed): Promise<void> {
   // Attach to an already-running Core on this state dir instead of starting a second Core over the same files.
   const existing = await tryConnectSocket(paths.socketPath);
   if (existing) {
+    if (parsed.spawn !== "off") {
+      process.stderr.write("a Core is already running: its own spawn flags apply, not these\n");
+    }
     process.stdout.once("error", () => existing.destroy());
     process.stdin.pipe(existing);
     existing.pipe(process.stdout, { end: false });
