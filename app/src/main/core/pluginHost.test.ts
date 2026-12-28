@@ -16,7 +16,7 @@ describe("PluginHost", () => {
 
   it("validates asg ops/payloads and keeps network port exclusion", async () => {
     const runSpy = vi.fn(async (endpoint, request: AsgRequest) => runAsg(endpoint, request, async () => ({ stdout: '{"ok":true,"data":{}}', stderr: "", code: 0 })));
-    const host = createDefaultPluginHost(runSpy);
+    const host = createDefaultPluginHost(runSpy, async () => null);
 
     await expect(host.invoke("asg", "shell", {}, { endpoint: { kind: "local" } })).rejects.toThrow("not allowed");
 
@@ -48,6 +48,16 @@ describe("PluginHost", () => {
     )) as AsgReply;
     expect(okReply.ok).toBe(true);
     expect(runSpy).toHaveBeenCalledWith({ kind: "local" }, { op: "context", sessionId: "ses_v1_abc-123" });
+  });
+
+  it("forwards only launcher ops, keeping the machine apart from the arguments", async () => {
+    const launch = vi.fn(async () => ({ ok: true }));
+    const host = createDefaultPluginHost(vi.fn(), launch);
+    const context = { endpoint: { kind: "local" as const } };
+
+    await expect(host.invoke("launcher", "exec", {}, context)).rejects.toThrow("not allowed");
+    await host.invoke("launcher", "stop_agent", { name: "bt_claude_00000001", machine: "wsl" }, context);
+    expect(launch).toHaveBeenCalledWith("stop_agent", { name: "bt_claude_00000001" }, "wsl");
   });
 
   it("runs external plugins in a separate process boundary", async () => {

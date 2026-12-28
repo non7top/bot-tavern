@@ -22,6 +22,7 @@ export function SettingsDialog({ initial, problem, onSave, onTrust, onClose }: P
   const [keyId, setKeyId] = useState("");
   const [appKey, setAppKey] = useState<AppKey | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [allowSpawn, setAllowSpawn] = useState(initial.allowSpawn ?? false);
 
   useEffect(() => {
     if (kind === "network" && !appKey) {
@@ -51,7 +52,7 @@ export function SettingsDialog({ initial, problem, onSave, onTrust, onClose }: P
     if (kind === "network" && keyId) {
       return onTrust({ host: netHost, port: Number(netPort), keyId, client });
     }
-    return onSave({ endpoint: build() });
+    return onSave({ endpoint: build(), ...(allowSpawn ? { allowSpawn } : {}) });
   };
 
   return (
@@ -132,6 +133,12 @@ export function SettingsDialog({ initial, problem, onSave, onTrust, onClose }: P
           </p>
         ) : (
           <p className="hint">The hub is started on that machine when it is not running. Nothing is sent unencrypted over a network: stdio runs through the spawned command or ssh.</p>
+        )}
+        {kind !== "network" && (
+          <label className="check">
+            <input type="checkbox" checked={allowSpawn} onChange={(event) => setAllowSpawn(event.target.checked)} />
+            Let this app start agents (tmux) where the hub runs
+          </label>
         )}
         {error && <p className="problem">{error}</p>}
         <div className="buttons">

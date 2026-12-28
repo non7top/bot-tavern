@@ -96,6 +96,8 @@ export class CoreManager {
       pluginDataDir: corePaths.pluginDataDir,
       version: this.options.paths.version,
       hostRunner,
+      defaultMachine: machine,
+      spawn: settings.allowSpawn ? "local" : "off",
     });
     const chatPool = new ChatPool(core, {
       roomProjectsPath: corePaths.roomProjectsPath,

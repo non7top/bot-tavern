@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { MAX_LINE_BYTES, validatePluginId } from "@bot-tavern/protocol";
+import { LAUNCHER_PLUGIN_ID, MAX_LINE_BYTES, validatePluginId } from "@bot-tavern/protocol";
 import type { AsgReply, AsgRequest } from "../../plugins/asg/shared.js";
 import type { EndpointSetting } from "../../shared/settings.js";
 
@@ -173,8 +173,16 @@ function validateAsgRequest(op: string, payload: unknown): AsgRequest {
   }
 }
 
-export function createDefaultPluginHost(runAsgFn: (endpoint: EndpointSetting, request: AsgRequest) => Promise<AsgReply>): PluginHost {
+export function createDefaultPluginHost(
+  runAsgFn: (endpoint: EndpointSetting, request: AsgRequest) => Promise<AsgReply>,
+  launcherFn: (op: string, payload: unknown, machine: string | undefined) => Promise<unknown>,
+): PluginHost {
   const host = new PluginHost();
+  // Core checks the arguments and whether launching is allowed; main only limits the ops.
+  host.register(LAUNCHER_PLUGIN_ID, ["spawn_agent", "stop_agent", "list_processes", "read_output"], async (op, payload) => {
+    const { machine, ...rest } = asRecord(payload, "payload");
+    return launcherFn(op, rest, optStringField({ machine }, "machine"));
+  });
   host.register("asg", ["search", "context", "sessions", "sync"], async (op, payload, context) => {
     try {
       const request = validateAsgRequest(op, payload);

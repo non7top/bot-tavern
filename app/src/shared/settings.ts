@@ -33,6 +33,8 @@ export type CoreEndpointSetting = Exclude<EndpointSetting, { kind: "direct" }>;
 export interface Settings {
   endpoint: EndpointSetting;
   core?: CoreEndpointSetting;
+  /** Lets the app's own Core start agents; a separate Core goes by its --allow-spawn flag. */
+  allowSpawn?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = { endpoint: { kind: "local" } };
@@ -131,14 +133,15 @@ export function parseSettings(raw: unknown): Settings {
   if (typeof raw !== "object" || raw === null) {
     throw new SettingsError("settings must be an object");
   }
-  const obj = raw as { endpoint?: unknown; core?: unknown };
+  const obj = raw as { endpoint?: unknown; core?: unknown; allowSpawn?: unknown };
   const endpoint = parseEndpoint(obj.endpoint, true);
-  if (obj.core === undefined) {
-    return { endpoint };
+  if (obj.allowSpawn !== undefined && typeof obj.allowSpawn !== "boolean") {
+    throw new SettingsError("allowSpawn must be true or false");
   }
   return {
     endpoint,
-    core: parseEndpoint(obj.core, false) as CoreEndpointSetting,
+    ...(obj.core === undefined ? {} : { core: parseEndpoint(obj.core, false) as CoreEndpointSetting }),
+    ...(obj.allowSpawn ? { allowSpawn: true } : {}),
   };
 }
 

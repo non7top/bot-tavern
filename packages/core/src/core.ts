@@ -31,6 +31,8 @@ export interface CoreOptions {
   version?: string;
   capabilities?: Partial<ServerCapabilities>;
   hostRunner?: HostRunner;
+  /** Machine of a project added without one; defaults to "local". */
+  defaultMachine?: string;
   /** Who may launch agents: nobody (default), local peers, or network peers as well. */
   spawn?: "off" | "local" | "network";
   now?: () => number;
@@ -47,6 +49,7 @@ export class Core {
   private chatBridge: ChatBridge | null = null;
   private hostRunner: HostRunner | null;
   private readonly spawn: NonNullable<CoreOptions["spawn"]>;
+  private readonly defaultMachine: string | undefined;
 
   constructor(options: CoreOptions = {}) {
     this.projects = new ProjectStore(options.projectsPath);
@@ -55,6 +58,7 @@ export class Core {
     this.now = options.now ?? Date.now;
     this.hostRunner = options.hostRunner ?? null;
     this.spawn = options.spawn ?? "off";
+    this.defaultMachine = options.defaultMachine;
     this.baseCapabilities = {
       projects: true,
       pluginData: true,
@@ -112,7 +116,7 @@ export class Core {
   }
 
   addProject(input: { path: string; title?: string; machine?: string }): Project {
-    const project = this.projects.add(input, this.now());
+    const project = this.projects.add({ ...input, machine: input.machine ?? this.defaultMachine }, this.now());
     this.emit("projects_snapshot", { projects: this.listProjects() });
     if (this.chatBridge) {
       this.emit("rooms_snapshot", { rooms: this.listRooms() });
