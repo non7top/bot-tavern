@@ -11,6 +11,7 @@ import type { ComponentType } from "react";
 import type { Store } from "../renderer/store.js";
 import { AsgPanel } from "./asg/Panel.js";
 import { ChatsPanel } from "./chats/Panel.js";
+import { KanbanPanel } from "./kanban/Panel.js";
 import { LauncherPanel } from "./launcher/Panel.js";
 
 export type PluginScope = "project" | "global";
@@ -71,6 +72,14 @@ export const PLUGINS: readonly Plugin[] = [
     scope: "project",
     defaultEnabled: false,
     Panel: LauncherPanel,
+  },
+  {
+    id: "kanban",
+    title: "Board",
+    description: "A task board per project, with cards you can send to the chat.",
+    scope: "project",
+    defaultEnabled: false,
+    Panel: KanbanPanel,
   },
 ];
 

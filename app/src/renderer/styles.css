@@ -952,6 +952,17 @@ button.mark {
   color: var(--muted);
 }
 
+.kanban {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.kanban .notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .asg-hit {
   outline: 2px solid var(--text);
 }
