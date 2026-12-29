@@ -11,6 +11,7 @@ import type {
   CommandMap,
   Room,
 } from "@bot-tavern/protocol";
+import { worktreeParent } from "@bot-tavern/protocol";
 import type { ChatBridge, Core } from "./core.js";
 import { CoreError, ERR_INVALID, ERR_UNAVAILABLE } from "./errors.js";
 
@@ -283,7 +284,8 @@ export class ChatPool implements ChatBridge {
     entry.rooms = rooms.map((r) => ({ ...r }));
     let discovered = false;
     for (const room of rooms) {
-      if (!room.custom) {
+      // A launcher worktree belongs to the project it came from, not to one of its own.
+      if (!room.custom && !worktreeParent(room.id)) {
         const result = this.core.projects.registerDiscovered(room.id, entry.machine);
         if (result.changed && !result.project.archived) {
           discovered = true;
@@ -307,7 +309,7 @@ export class ChatPool implements ChatBridge {
       const project = mapped ? this.core.projects.get(mapped) : null;
       projectId = project && !project.archived ? project.id : null;
     } else {
-      const project = this.core.projects.findByLocation(room.id, machine);
+      const project = this.core.projects.findByLocation(worktreeParent(room.id) ?? room.id, machine);
       projectId = project && !project.archived ? project.id : null;
     }
     return { ...room, machine, projectId };

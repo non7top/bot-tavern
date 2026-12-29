@@ -9,11 +9,14 @@ export function LauncherPanel({ context }: PluginPanelProps) {
   const [output, setOutput] = useState<{ name: string; text: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [worktree, setWorktree] = useState(false);
+  const [roomId, setRoomId] = useState("");
   const latest = useRef(context);
   latest.current = context;
 
   const project = context?.project ?? null;
   const enabled = context?.capabilities.launcher ?? false;
+  const rooms = (context?.rooms ?? []).filter((r) => r.custom);
 
   /** Null when the call failed (the reason is shown) or the user has moved to another project meanwhile. */
   const run = async <K extends keyof LauncherOps>(op: K, payload: LauncherOps[K]["payload"]) => {
@@ -44,7 +47,7 @@ export function LauncherPanel({ context }: PluginPanelProps) {
   const refresh = async () => {
     const data = await run("list_processes", {});
     if (data) {
-      setProcesses(data.processes.filter((p) => p.cwd === latest.current?.project?.path));
+      setProcesses(data.processes.filter((p) => p.projectPath === latest.current?.project?.path));
     }
   };
 
@@ -56,7 +59,10 @@ export function LauncherPanel({ context }: PluginPanelProps) {
     setBusy(false);
   };
 
-  const start = (preset: LauncherPreset) => run("spawn_agent", { projectId: project?.id ?? "", preset });
+  const start = (preset: LauncherPreset) => {
+    const target = rooms.some((r) => r.id === roomId) ? { roomId } : {};
+    return run("spawn_agent", { projectId: project?.id ?? "", preset, ...(worktree ? { worktree, ...target } : {}) });
+  };
 
   const show = async (name: string) => {
     const data = await run("read_output", { name });
@@ -70,6 +76,7 @@ export function LauncherPanel({ context }: PluginPanelProps) {
     setProcesses([]);
     setOutput(null);
     setProblem(null);
+    setRoomId("");
     if (!enabled || !project) {
       return;
     }
@@ -89,6 +96,24 @@ export function LauncherPanel({ context }: PluginPanelProps) {
               Start {preset}
             </button>
           ))}
+        {enabled && project && (
+          <label>
+            <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} /> New git worktree
+          </label>
+        )}
+        {enabled && project && worktree && rooms.length > 0 && (
+          <label>
+            Room{" "}
+            <select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+              <option value="">its own</option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </header>
       <div className="asg-body">
         {!enabled && (
@@ -107,11 +132,16 @@ export function LauncherPanel({ context }: PluginPanelProps) {
         {processes.map((p) => (
           <div key={p.name} className="asg-item">
             <strong>
-              {p.preset} - {p.exitCode === null ? "running" : `exited with ${p.exitCode}`}
+              {p.preset} - {p.exitCode === null ? "running" : p.exitCode < 0 ? "exited" : `exited with ${p.exitCode}`}
             </strong>
             <small>
               started {new Date(p.startedAt).toLocaleString()} - tmux attach -t {p.name}
             </small>
+            {p.cwd !== p.projectPath && (
+              <small>
+                worktree {p.cwd} (branch bt/{p.name}), kept after Stop
+              </small>
+            )}
             <div className="buttons">
               <button type="button" disabled={busy} onClick={() => void show(p.name)}>
                 Output
@@ -122,7 +152,7 @@ export function LauncherPanel({ context }: PluginPanelProps) {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void act(async () => (await run("stop_agent", { name: p.name })) && start(p.preset))}
+                onClick={() => void act(() => run("restart_agent", { projectId: project?.id ?? "", name: p.name }))}
               >
                 Restart
               </button>

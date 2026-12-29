@@ -11,6 +11,6 @@ npx bot-tavern-core clients
 npx bot-tavern-core revoke KEYID
 ```
 
-`--allow-spawn` lets local clients start, watch and stop agents (`claude`, `opencode`, `agy`) in registered, non-archived project directories, each in a detached `tmux` session named `bt_<preset>_<id>` (attach with `tmux attach -t NAME`). `--allow-network-spawn` extends this to clients on the network port. Agents run as your user and can reach the local socket, so with `--allow-spawn` an agent can start further agents.
+`--allow-spawn` lets local clients start, watch and stop agents (`claude`, `opencode`, `agy`) in registered, non-archived project directories, each in a detached `tmux` session named `bt_<preset>_<id>` (attach with `tmux attach -t NAME`), optionally in a new git worktree under `<project>.worktrees/`. `--allow-network-spawn` extends this to clients on the network port. Agents run as your user and can reach the local socket, so with `--allow-spawn` an agent can start further agents.
 
 Node 22.13 or newer. Pass `--no-chat` to run Core without connecting to a chat daemon. Details are in the [project README](https://github.com/non7top/bot-tavern#readme).
