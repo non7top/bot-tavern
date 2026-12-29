@@ -8,11 +8,12 @@ describe("splitPayload", () => {
     expect(splitPayload(`done\n\n-- \n${ack}`)).toEqual({ body: "done", frames: [{ type: "ack", ids: [4] }] });
     expect(splitPayload(`-- \n${ack}`).body).toBe("");
     expect(splitPayload(`\n-- \r\n${ack}\n`).frames).toHaveLength(1);
+    expect(splitPayload(`done\n\n--\n${ack}`)).toEqual({ body: "done", frames: [{ type: "ack", ids: [4] }] });
   });
 
   it("leaves as text anything that does not fit exactly", () => {
     for (const text of [
-      `done\n\n--\n${ack}`,
+      `done\n\n---\n${ack}`,
       `done\n-- \n${ack}`,
       `done\n\n-- \n${ack}\nthanks`,
       'done\n\n-- \n%tavern {"type":"ack"}',

@@ -10,7 +10,7 @@ Chat text, then optionally a payload block:
 2. the separator, two hyphens and **one space**, as in an email signature;
 3. one `%tavern {json}` line for each item, and nothing else.
 
-A message that is only a block starts at the separator. A block that does not fit this exactly is ordinary text, so a mistake stays visible. In the examples below the separator is written `--`; its trailing space is required.
+A message that is only a block starts at the separator. A block that does not fit this exactly is ordinary text, so a mistake stays visible. In the examples below the separator is written `--`; send the trailing space, though the hub also takes the line without it, since some messaging tools strip it.
 
 Text is addressed with `@<handle>`, `@user` or `@all`: a leading one sets the target, and every handle mentioned outside code is addressed. The block is not searched for mentions.
 

@@ -48,7 +48,8 @@ function parseFrame(line: string): PayloadFrame | null {
  */
 export function splitPayload(content: string): { body: string; frames: PayloadFrame[] } {
   const lines = content.split("\n").map((line) => line.replace(/\r$/, ""));
-  const at = lines.lastIndexOf(PAYLOAD_SEPARATOR);
+  // Some messaging tools strip the trailing space; the strict rest of the block keeps a plain "--" from matching.
+  const at = Math.max(lines.lastIndexOf(PAYLOAD_SEPARATOR), lines.lastIndexOf(PAYLOAD_SEPARATOR.trimEnd()));
   const plain = { body: content, frames: [] };
   if (at < 0 || (at > 0 && lines[at - 1]?.trim() !== "")) {
     return plain;
