@@ -32,6 +32,8 @@ export interface Inbound {
   content?: string;
   /** Nothing but reactions, a receipt or board changes: journaled like any message, but shown to and sent to nobody. */
   silent?: "reaction" | "receipt" | "card";
+  /** Called with the id as soon as the journal has the message, before any delivery. */
+  journaled?: (id: string) => void;
 }
 
 const PAUSED_NOTE = "room paused";
@@ -59,6 +61,7 @@ export class Router {
       content,
       receivedAt: this.clock(),
     });
+    inbound.journaled?.(id);
     if (!room || inbound.sender.trust !== "verified") {
       this.journal.setState(id, "quarantined", "sender not verified");
       return this.announce(id, "created");
