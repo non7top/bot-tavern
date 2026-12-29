@@ -34,7 +34,14 @@ export interface ChatPoolOptions {
   roomProjectsPath?: string;
   makeClient?: (target: ChatTarget) => ChatClientLike;
   onError?: (machine: string, error: unknown) => void;
+  /** Whether a directory an agent runs in is registered as a project by itself. */
+  discoverable?: (dir: string) => boolean;
 }
+
+// A home itself, or anything temporary: agents start there without it being a project.
+const NOT_A_PROJECT = /^(\/root|\/(home|Users)\/[^/]+|(\/private)?(\/var)?\/tmp(\/.*)?)\/?$/;
+
+export const isProjectDir = (dir: string): boolean => !NOT_A_PROJECT.test(dir);
 
 interface Integration {
   readonly machine: string;
@@ -309,7 +316,7 @@ export class ChatPool implements ChatBridge {
     let discovered = false;
     for (const room of rooms) {
       // A launcher worktree belongs to the project it came from, not to one of its own.
-      if (!room.custom && !worktreeParent(room.id)) {
+      if (!room.custom && !worktreeParent(room.id) && (this.options.discoverable ?? isProjectDir)(room.id)) {
         const result = this.core.projects.registerDiscovered(room.id, entry.machine);
         if (result.changed && !result.project.archived) {
           discovered = true;

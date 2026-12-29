@@ -5,7 +5,7 @@ import { Hub, HubServer } from "@bot-tavern/hub";
 import { Journal, type Transport } from "@bot-tavern/hub-core";
 import { type CardUpdate, type PeerInfo, PROTOCOL_VERSION, type Room } from "@bot-tavern/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatPool, type ChatClientLike, type ChatTarget } from "./chatPool.js";
+import { ChatPool, isProjectDir, type ChatClientLike, type ChatTarget } from "./chatPool.js";
 import { Core } from "./core.js";
 import { ERR_INVALID } from "./errors.js";
 import { CoreInProcessClient, type InProcessRpcError } from "./server.js";
@@ -205,7 +205,8 @@ describe("ChatPool integration", () => {
     const arch = core.projects.add({ path: realArchivedDir, title: "ArchivedRepo", machine: "linux" }, 11);
     core.projects.archive(arch.id);
 
-    const pool = new ChatPool(core, { roomProjectsPath: path.join(dir, "room-projects.json") });
+    // The repositories here are temporary directories, which are not registered by default.
+    const pool = new ChatPool(core, { roomProjectsPath: path.join(dir, "room-projects.json"), discoverable: () => true });
     await pool.start([{ machine: "linux", endpoint: { kind: "socket", path: sock } }]);
     cleanups.push(() => pool.stop());
 
@@ -398,5 +399,16 @@ describe("ChatPool card updates", () => {
     fake.emit("cards_changed", {});
     await vi.waitFor(() => expect(titles()).toEqual(["while away", "from a worktree"]));
     expect(fake.calls.filter((c) => c.method === "list_card_updates").at(-2)?.params).toEqual({ after: 1 });
+  });
+});
+
+describe("isProjectDir", () => {
+  it("leaves out homes and temporary directories, not what is inside a home", () => {
+    for (const dir of ["/root", "/home/someone", "/Users/someone/", "/tmp", "/tmp/a/b", "/var/tmp/x", "/private/tmp/x"]) {
+      expect(isProjectDir(dir), dir).toBe(false);
+    }
+    for (const dir of ["/home/someone/work", "/srv/app", "/home", "/tmpfiles"]) {
+      expect(isProjectDir(dir), dir).toBe(true);
+    }
   });
 });
