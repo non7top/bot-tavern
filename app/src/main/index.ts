@@ -1,5 +1,6 @@
 import path from "node:path";
 import { HubClient, pinHub } from "@bot-tavern/client";
+import { LAUNCHER_PLUGIN_ID } from "@bot-tavern/protocol";
 import { app, BrowserWindow, ipcMain, safeStorage, session } from "electron";
 import { runAsg } from "../plugins/asg/run.js";
 import type { AsgReply } from "../plugins/asg/shared.js";
@@ -210,6 +211,14 @@ app.whenReady().then(() => {
       return reply.result;
     }
     return runAsg(endpoint, request);
+  }, async (op, payload, machine) => {
+    const reply = (await service.call("host_invoke", {
+      pluginId: LAUNCHER_PLUGIN_ID,
+      op,
+      payload,
+      ...(machine ? { machine } : {}),
+    })) as { result: unknown };
+    return reply.result;
   });
   ipcMain.handle(IPC.getPrefs, prefsReport);
   ipcMain.handle(IPC.pluginInvoke, (_event, pluginId: unknown, op: unknown, payload: unknown) =>
@@ -253,6 +262,7 @@ app.whenReady().then(() => {
       const settings = parseSettings({
         endpoint: { kind: "network", host: input.host, port: input.port, client: input.client },
         ...(loaded.settings.core ? { core: loaded.settings.core } : {}),
+        ...(loaded.settings.allowSpawn ? { allowSpawn: true } : {}),
       });
       await manager.connect(settings);
       saveSettings(settingsFile, settings);

@@ -11,6 +11,7 @@ import type { ComponentType } from "react";
 import type { Store } from "../renderer/store.js";
 import { AsgPanel } from "./asg/Panel.js";
 import { ChatsPanel } from "./chats/Panel.js";
+import { LauncherPanel } from "./launcher/Panel.js";
 
 export type PluginScope = "project" | "global";
 export type ContextPeer = Room["peers"][number];
@@ -62,6 +63,14 @@ export const PLUGINS: readonly Plugin[] = [
     scope: "project",
     defaultEnabled: false,
     Panel: AsgPanel,
+  },
+  {
+    id: "launcher",
+    title: "Agents",
+    description: "Start, watch and stop coding agents in a project. Needs tmux where the agents run.",
+    scope: "project",
+    defaultEnabled: false,
+    Panel: LauncherPanel,
   },
 ];
 

@@ -111,6 +111,12 @@ describe("CoreManager", () => {
 
     const { projects } = (await service.call("list_projects", {})) as { projects: Array<{ path: string; machine: string }> };
     expect(projects).toEqual([expect.objectContaining({ path: "/work/demo", machine: "Ubuntu" })]);
+    const added = (await service.call("add_project", { path: "/work/typed" })) as { project: { machine: string } };
+    expect(added.project.machine).toBe("Ubuntu");
+
+    expect(manager.getCore()?.capabilities(true).launcher).toBe(false);
+    await manager.connect({ endpoint: { kind: "wsl", distro: "Ubuntu" }, allowSpawn: true });
+    expect(manager.getCore()?.capabilities(true).launcher).toBe(true);
   });
 
   it("keeps the active Core connection when a network setting lacks a pinned key", async () => {

@@ -47,9 +47,11 @@ On Windows, download `bot-tavern-<version>-setup.exe` (installer) or `bot-tavern
 
 ## Plugins
 
-"Plugins" in the app's sidebar turns on optional parts that ship with the app; all are off by default.
+"Plugins" in the app's sidebar turns on optional parts that ship with the app; only Chats is on by default.
 
 Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (0.2.0 or later, robot mode) to list past agent sessions, search them and read one. Install it where the agents run and have it on the `PATH`: this machine, or the WSL distro or ssh host the connection points at. "Index sessions" runs `sync --discover`, which reads every agent's session history on that machine into its local index. It is not available over the hub's network port.
+
+Agents starts, watches and stops `claude`, `opencode` and `agy` in a project's directory, each in a `tmux` session on the machine the connection points at (`tmux attach -t NAME` to talk to it). It also needs "Let this app start agents" under Connection, which is off by default.
 
 ## Attaching files
 
