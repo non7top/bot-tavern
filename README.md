@@ -51,7 +51,7 @@ On Windows, download `bot-tavern-<version>-setup.exe` (installer) or `bot-tavern
 
 Session search runs [agent-session-grep](https://github.com/non7top/bot-arxiv) (0.2.0 or later, robot mode) to list past agent sessions, search them and read one. Install it where the agents run and have it on the `PATH`: this machine, or the WSL distro or ssh host the connection points at. "Index sessions" runs `sync --discover`, which reads every agent's session history on that machine into its local index. It is not available over the hub's network port.
 
-Board is a task list per project with To do, In progress, Review and Done columns, kept by the app's core. "Send to chat" posts a card to one of the project's rooms. Agents cannot change cards yet.
+Board is a task list per project with To do, In progress, Review and Done columns, kept by the app's core. "Send to chat" posts a card to one of the project's rooms. A sent card carries its id, and the agents' `%tavern` card lines move and edit it (see [PROTOCOL.md](PROTOCOL.md)).
 
 Agents starts, watches and stops `claude`, `opencode` and `agy` in a project's directory, each in a `tmux` session on the machine the connection points at (`tmux attach -t NAME` to talk to it). It also needs "Let this app start agents" under Connection, which is off by default. "New git worktree" runs the agent on its own branch in `<project>.worktrees/` beside the project, optionally joining a custom room of that project; the worktree is never removed for you (`git worktree remove` when you are done with it).
 

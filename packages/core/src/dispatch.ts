@@ -83,6 +83,7 @@ const handlers: Handlers = {
   set_hub_settings: forward("set_hub_settings"),
   react: forward("react"),
   resolve_message: forward("resolve_message"),
+  list_card_updates: forward("list_card_updates"),
 };
 
 export async function dispatch(core: Core, method: string, params: unknown, local = false): Promise<unknown> {

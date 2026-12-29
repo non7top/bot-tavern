@@ -559,6 +559,33 @@ describe("reactions", () => {
   });
 });
 
+describe("cards", () => {
+  it("records a verified agent's card changes without showing or delivering them", async () => {
+    const events: string[] = [];
+    hub.subscribe((event) => events.push(event.name));
+    const sent = transport.sent.length;
+    const reply = await hub.onInbound(frame(11, block({ type: "card", card: "c1", column: "review" }, { type: "card", title: "add tests" })));
+
+    expect(reply.state).toBe("card");
+    expect(transport.sent.length).toBe(sent);
+    expect(hub.listMessages(ROOM)).toEqual([]);
+    expect(events).toContain("cards_changed");
+    const { journal, updates } = hub.listCardUpdates(0);
+    expect(journal).not.toBe("");
+    expect(updates).toEqual([
+      { seq: 1, roomId: ROOM, by: "beta", card: "c1", column: "review" },
+      { seq: 2, roomId: ROOM, by: "beta", title: "add tests" },
+    ]);
+    expect(hub.listCardUpdates(1).updates).toHaveLength(1);
+  });
+
+  it("shows a card line it cannot read and records nothing", async () => {
+    const reply = await hub.onInbound(frame(11, block({ type: "card", card: "c1", column: "blocked" })));
+    expect(reply.state).toBe("routed");
+    expect(hub.listCardUpdates(0).updates).toEqual([]);
+  });
+});
+
 describe("receipts", () => {
   const statuses = (id: string) => hub.journal.get(id)?.deliveries.map((d) => d.status);
 

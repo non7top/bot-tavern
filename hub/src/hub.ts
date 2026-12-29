@@ -4,6 +4,7 @@ import {
   type AgentRoles,
   type ChatMessage,
   type ChatEventMap,
+  type CardUpdate,
   type ChatEventName,
   DEFAULT_HUB_SETTINGS,
   type HubSettings,
@@ -171,6 +172,10 @@ export class Hub {
     return [...this.registry.rooms.values()].map((room) => room.snapshot());
   }
 
+  listCardUpdates(after: number): { journal: string; updates: CardUpdate[] } {
+    return { journal: this.journal.id(), updates: this.journal.cardUpdates(after) };
+  }
+
   listMessages(roomId: string, before?: number, limit = 200): ChatMessage[] {
     this.mustRoom(roomId);
     return this.journal.room(roomId, limit, before);
@@ -212,7 +217,7 @@ export class Hub {
    * Acts on the payload block of a verified agent's message: acks, reactions and attached files. A message
    * that is only acks and reactions is silent; one the hub could not act on stays visible.
    */
-  private handlePayload(content: string, { sender, room }: Resolution): { content: string; silent?: "reaction" | "receipt" } {
+  private handlePayload(content: string, { sender, room }: Resolution): { content: string; silent?: "reaction" | "receipt" | "card" } {
     if (!room || sender.trust !== "verified") {
       return { content };
     }
@@ -220,6 +225,7 @@ export class Hub {
     const kept: PayloadFrame[] = [];
     const acked: number[] = [];
     let visible = body !== "";
+    let cards = 0;
     for (const frame of frames) {
       // The hub's own frames mean nothing coming from an agent.
       if (!AGENT_FRAMES.has(frame.type)) {
@@ -231,6 +237,12 @@ export class Hub {
         continue;
       }
       kept.push(frame);
+      if (frame.type === "card") {
+        const { type: _, card, title, notes, column } = frame;
+        this.journal.addCardUpdate(room.id, sender.handle, { card, title, notes, column });
+        cards++;
+        continue;
+      }
       if (frame.type === "ack") {
         acked.push(...frame.ids);
         continue;
@@ -253,11 +265,14 @@ export class Hub {
         this.emit({ name: "message_updated", params: { message } });
       }
     }
+    if (cards > 0) {
+      this.emit({ name: "cards_changed", params: {} });
+    }
     const routed = frames.length > 0 ? joinPayload(body, kept) : content;
     if (visible || kept.length === 0) {
       return { content: routed };
     }
-    return { content: routed, silent: acked.length > 0 ? "receipt" : "reaction" };
+    return { content: routed, silent: cards > 0 ? "card" : acked.length > 0 ? "receipt" : "reaction" };
   }
 
   private attach(roomId: string, source: string): PayloadFrame {

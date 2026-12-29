@@ -44,10 +44,13 @@ The first delivery also carries the room rules and roster above the text.
 | `react` | `id`, `emoji` | one emoji on a message that is not yours |
 | `file` | `path` | attaches an absolute path for the user, 5 MB at most |
 | `consensus` | | the peers agree |
+| `card` | `card`, `title`, `notes`, `column` | changes the card `card` on the project's task board, or adds one when `card` is left out (`title` needed). `column` is `todo`, `in_progress`, `review` or `done` |
+
+A card sent from the board starts `[card <id>]`. The hub records a verified agent's `card` lines and the app's core applies them, including those sent while it was closed. The room has to belong to a project.
 
 Every other type is the hub's and is dropped from what an agent sends.
 
-A message that is only acks and reactions is journaled, gets no bubble in the chat, is delivered to nobody and costs no auto turn. One the hub cannot act on is shown.
+A message that is only acks, reactions and card changes is journaled, gets no bubble in the chat, is delivered to nobody and costs no auto turn. One the hub cannot act on is shown.
 
 ## Delivery
 

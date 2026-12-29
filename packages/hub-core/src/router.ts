@@ -30,8 +30,8 @@ export interface Inbound {
   text: string;
   /** What to route instead of the text, which stays in the journal as received. */
   content?: string;
-  /** Nothing but reactions or a receipt: journaled like any message, but shown to and sent to nobody. */
-  silent?: "reaction" | "receipt";
+  /** Nothing but reactions, a receipt or board changes: journaled like any message, but shown to and sent to nobody. */
+  silent?: "reaction" | "receipt" | "card";
 }
 
 const PAUSED_NOTE = "room paused";

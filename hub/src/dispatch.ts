@@ -95,6 +95,7 @@ const handlers: Handlers = {
   get_hub_settings: (hub) => hub.getSettings(),
   set_hub_settings: (hub, p) => hub.setSettings({ batchUnaddressed: optBool(p, "batchUnaddressed") }),
   react: (hub, p) => ({ message: hub.react(str(p, "messageId"), str(p, "emoji")) }),
+  list_card_updates: (hub, p) => hub.listCardUpdates(int(p, "after")),
   resolve_message: async (hub, p) => {
     const action = str(p, "action");
     if (!ACTIONS.includes(action)) {

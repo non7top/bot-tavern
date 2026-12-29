@@ -76,7 +76,7 @@ export function KanbanPanel({ context }: PluginPanelProps) {
   const add = async (event: FormEvent) => {
     event.preventDefault();
     const title = newTitle.trim();
-    if (title && (await change((b) => addCard(b, { id: crypto.randomUUID(), title, notes: "", column: "todo" })))) {
+    if (title && (await change((b) => addCard(b, { id: crypto.randomUUID().slice(0, 8), title, notes: "", column: "todo" })))) {
       setNewTitle("");
     }
   };
@@ -103,7 +103,8 @@ export function KanbanPanel({ context }: PluginPanelProps) {
     setProblem(null);
     setSent(null);
     try {
-      const text = card.notes ? `${card.title}\n\n${card.notes}` : card.title;
+      // The id is what an agent names when it reports back on the card.
+      const text = `[card ${card.id}] ${card.title}${card.notes ? `\n\n${card.notes}` : ""}`;
       await latest.current?.call("send_message", { roomId: room.id, text, ...(room.machine ? { machine: room.machine } : {}) });
       setSent(card.id);
     } catch (error) {
@@ -171,6 +172,7 @@ export function KanbanPanel({ context }: PluginPanelProps) {
                         <>
                           <strong>{card.title}</strong>
                           {card.notes && <small className="notes">{card.notes}</small>}
+                          {card.by && <small>last changed by @{card.by}</small>}
                           <div className="buttons">
                             <select
                               aria-label="Column"

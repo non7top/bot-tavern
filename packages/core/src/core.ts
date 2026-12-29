@@ -1,4 +1,6 @@
 import {
+  BOARD_PLUGIN_ID,
+  type CardUpdate,
   type ChatCommandName,
   type CommandMap,
   type EventMap,
@@ -11,6 +13,7 @@ import {
   type LauncherReply,
 } from "@bot-tavern/protocol";
 import path from "node:path";
+import { applyCardUpdates } from "./board.js";
 import { CoreError, ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND, ERR_UNAVAILABLE } from "./errors.js";
 import type { HostInvokeRequest, HostRunner } from "./hostRunner.js";
 import { PluginDataStore } from "./pluginData.js";
@@ -154,6 +157,24 @@ export class Core {
     const entry = this.pluginData.set(pluginId, projectId, data, expectedRevision, this.now());
     this.emit("plugin_data_updated", { entry });
     return entry;
+  }
+
+  /** Puts agents' card changes on their projects' boards; applying the same ones again changes nothing. */
+  applyCards(journal: string, updates: readonly CardUpdate[], projectOf: (roomId: string) => string | null): void {
+    const byProject = new Map<string, CardUpdate[]>();
+    for (const update of updates) {
+      const projectId = projectOf(update.roomId);
+      if (projectId) {
+        byProject.set(projectId, [...(byProject.get(projectId) ?? []), update]);
+      }
+    }
+    for (const [projectId, changes] of byProject) {
+      const entry = this.getPluginData(BOARD_PLUGIN_ID, projectId);
+      const data = applyCardUpdates(entry?.data, journal, changes);
+      if (data) {
+        this.setPluginData(BOARD_PLUGIN_ID, projectId, data, entry?.revision ?? 0);
+      }
+    }
   }
 
   forwardChat<K extends Exclude<ChatCommandName, "authenticate" | "ping">>(
