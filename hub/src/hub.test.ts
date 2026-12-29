@@ -586,6 +586,22 @@ describe("reactions", () => {
   });
 });
 
+describe("moving a directory room", () => {
+  it("takes the history to the new path, but not while agents run in the old one", async () => {
+    const said = await hub.onInbound(frame(10, "@beta remember this"));
+    expect(() => hub.moveRoom(ROOM, "/work/moved")).toThrow("stop the agents");
+    expect(() => hub.moveRoom(ROOM, "relative")).toThrow("absolute");
+
+    sessions = [];
+    await hub.refresh();
+    expect(hub.moveRoom(ROOM, "/work/moved")).toBe("/work/moved");
+    sessions = [{ ...session("alpha", 10), cwd: "/work/moved" }];
+    await hub.refresh();
+    expect(hub.listMessages("/work/moved").map((m) => m.id)).toEqual([said.id]);
+    expect(hub.listRooms().map((r) => r.id)).toEqual(["/work/moved"]);
+  });
+});
+
 describe("cards", () => {
   it("records a verified agent's card changes without showing or delivering them", async () => {
     const events: string[] = [];

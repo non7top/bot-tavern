@@ -38,6 +38,24 @@ export class PluginDataStore {
     return this.readFile(this.entryPath(ids.pluginId, ids.projectId));
   }
 
+  /** Whether any plugin has stored something for this project. */
+  has(projectId: string): boolean {
+    const id = validateProjectId(projectId);
+    if (!this.dir) {
+      return [...this.memory.values()].some((entry) => entry.projectId === id);
+    }
+    let plugins: string[];
+    try {
+      plugins = fs.readdirSync(this.dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
+      throw error;
+    }
+    return plugins.some((plugin) => fs.existsSync(path.join(this.dir as string, plugin, `${id}.json`)));
+  }
+
   set(
     pluginId: string,
     projectId: string,

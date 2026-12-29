@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   AGENT_FRAMES,
   mixedProjects,
@@ -328,6 +329,25 @@ export class Hub {
     this.saveRooms();
     this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
     return room.snapshot();
+  }
+
+  /** For a directory that was moved: what was said in it follows to the new path. */
+  moveRoom(from: string, to: string): string {
+    if (!path.isAbsolute(from) || !path.isAbsolute(to)) {
+      throw new HubError(ERR_INVALID, "a directory room needs an absolute path");
+    }
+    const target = this.registry.resolve(to);
+    if (target === from) {
+      return from;
+    }
+    if ((this.registry.rooms.get(from)?.peers.size ?? 0) > 0) {
+      throw new HubError(ERR_INVALID, "stop the agents in the old directory first");
+    }
+    this.journal.moveRoom(from, target);
+    this.registry.move(from, target);
+    this.saveRooms();
+    this.emit({ name: "rooms_snapshot", params: { rooms: this.listRooms() } });
+    return target;
   }
 
   renameRoom(roomId: string, title: string): Room {

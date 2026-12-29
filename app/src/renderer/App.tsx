@@ -158,32 +158,33 @@ function ProjectHeader({
   unread: number;
   onSelect(): void;
 }) {
-  const [renaming, setRenaming] = useState<string | null>(null);
-  if (renaming !== null) {
+  const [editing, setEditing] = useState<{ field: "title" | "path"; value: string } | null>(null);
+  if (editing !== null) {
+    const { field, value } = editing;
     return (
       <form
         className="project-rename"
         onSubmit={(event) => {
           event.preventDefault();
-          store.renameProject(project.id, renaming).then(
-            () => setRenaming(null),
+          (field === "title" ? store.renameProject(project.id, value) : store.moveProject(project.id, value)).then(
+            () => setEditing(null),
             () => undefined,
           );
         }}
       >
         <input
-          aria-label="Project name"
+          aria-label={field === "title" ? "Project name" : "New project directory"}
           // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked for it
           autoFocus
-          maxLength={MAX_PROJECT_TITLE_LENGTH}
-          value={renaming}
-          onChange={(event) => setRenaming(event.target.value)}
-          onKeyDown={(event) => event.key === "Escape" && setRenaming(null)}
+          maxLength={field === "title" ? MAX_PROJECT_TITLE_LENGTH : undefined}
+          value={value}
+          onChange={(event) => setEditing({ field, value: event.target.value })}
+          onKeyDown={(event) => event.key === "Escape" && setEditing(null)}
         />
-        <button type="submit" disabled={renaming.trim() === ""}>
+        <button type="submit" disabled={value.trim() === ""}>
           Save
         </button>
-        <button type="button" onClick={() => setRenaming(null)}>
+        <button type="button" onClick={() => setEditing(null)}>
           Cancel
         </button>
       </form>
@@ -203,8 +204,11 @@ function ProjectHeader({
         <small>{project.path}</small>
       </button>
       <div className="project-actions">
-        <button type="button" title="Rename project" onClick={() => setRenaming(project.title)}>
+        <button type="button" title="Rename project" onClick={() => setEditing({ field: "title", value: project.title })}>
           Rename
+        </button>
+        <button type="button" title="The directory was moved" onClick={() => setEditing({ field: "path", value: project.path })}>
+          Move
         </button>
         <button
           type="button"

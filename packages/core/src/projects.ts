@@ -129,6 +129,22 @@ export class ProjectStore {
     return { ...project };
   }
 
+  /**
+   * Repoints a project, renaming it too if it was still called after its directory. Another entry at that path is
+   * dropped, so the caller has to know that one holds nothing.
+   */
+  move(projectId: string, rawPath: string): Project {
+    const project = this.mustFind(projectId);
+    const to = normalizeProjectPath(rawPath);
+    this.projects = this.projects.filter((p) => p === project || p.path !== to || p.machine !== project.machine);
+    if (project.title === defaultTitle(project.path)) {
+      project.title = defaultTitle(to);
+    }
+    project.path = to;
+    this.persist();
+    return { ...project };
+  }
+
   archive(projectId: string): Project {
     const project = this.mustFind(projectId);
     if (!project.archived) {

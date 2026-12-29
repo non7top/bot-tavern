@@ -49,6 +49,7 @@ const handlers: Handlers = {
   }),
   rename_project: (core, p) => ({ project: core.renameProject(str(p, "projectId"), str(p, "title")) }),
   remove_project: (core, p) => ({ project: core.removeProject(str(p, "projectId")) }),
+  move_project: async (core, p) => ({ project: await core.moveProject(str(p, "projectId"), str(p, "path")) }),
   get_plugin_data: (core, p) => ({ entry: core.getPluginData(str(p, "pluginId"), str(p, "projectId")) }),
   set_plugin_data: (core, p) => ({
     entry: core.setPluginData(str(p, "pluginId"), str(p, "projectId"), p.data, int(p, "expectedRevision")),
@@ -69,6 +70,7 @@ const handlers: Handlers = {
   invite_peer: forward("invite_peer"),
   remove_peer: forward("remove_peer"),
   close_room: forward("close_room"),
+  move_room: forward("move_room"),
   set_auto_turns: forward("set_auto_turns"),
   resume_room: forward("resume_room"),
   mute_peer: forward("mute_peer"),

@@ -106,6 +106,12 @@ export class Journal {
       .run(roomId, handle, JSON.stringify(change), now);
   }
 
+  /** Refiles a room's messages and card changes under another id; nothing is removed. */
+  moveRoom(from: string, to: string): void {
+    this.db.prepare("UPDATE inbound SET room_id = ? WHERE room_id = ?").run(to, from);
+    this.db.prepare("UPDATE card_updates SET room_id = ? WHERE room_id = ?").run(to, from);
+  }
+
   /** The next page of changes after `after`, oldest first. */
   cardUpdates(after: number): CardUpdate[] {
     const rows = this.db

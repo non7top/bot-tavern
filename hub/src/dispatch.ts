@@ -80,6 +80,7 @@ const handlers: Handlers = {
     await hub.closeRoom(str(p, "roomId"));
     return {};
   },
+  move_room: (hub, p) => ({ roomId: hub.moveRoom(str(p, "from"), str(p, "to")) }),
   set_auto_turns: (hub, p) => ({ room: hub.setAutoTurns(str(p, "roomId"), int(p, "max")) }),
   resume_room: async (hub, p) => ({ room: await hub.resumeRoom(str(p, "roomId"), optInt(p, "turns")) }),
   mute_peer: async (hub, p) => ({ room: await hub.mutePeer(str(p, "roomId"), str(p, "handle"), bool(p, "muted")) }),
