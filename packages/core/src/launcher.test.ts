@@ -78,6 +78,29 @@ describe("launcher gating", () => {
     expect(call.mock.calls).toEqual([["invite_peer", { roomId: "room:1", machine: "local", sessionId: "s-1" }]]);
   });
 
+  it("sends a first message to the agent once it joins, retrying a failed send", async () => {
+    const core = new Core({ spawn: "local", hostRunner: createDefaultHostRunner({ ...local, exec: ok }) });
+    const { id } = core.addProject({ path: "/srv/app" });
+    const call = vi.fn().mockRejectedValueOnce(new Error("disconnected")).mockResolvedValue({ messageId: "m1" });
+    core.setChatBridge({ listRooms: () => [], call: call as never });
+    const start = (payload: object) =>
+      core.invokeHost({ ...spawnRequest(id), payload: { projectId: id, preset: "claude", ...payload } }, true);
+
+    await expect(start({ text: "do it" })).rejects.toMatchObject({ code: ERR_INVALID });
+    const reply = (await start({ worktree: true, text: "do it" })) as LauncherReply<"spawn_agent">;
+    if (!reply.ok) {
+      throw new Error(reply.message);
+    }
+    const peer = { sessionId: "s-1", handle: "beta", cwd: `/srv/app.worktrees/${reply.data.name}` };
+    const rooms = [{ id: peer.cwd, machine: "local", peers: [peer] } as unknown as Room];
+    for (let n = 0; n < 3; n++) {
+      core.emit("rooms_snapshot", { rooms });
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const sent = ["send_message", { roomId: peer.cwd, text: "@beta do it", machine: "local" }];
+    expect(call.mock.calls).toEqual([sent, sent]);
+  });
+
   it("refuses other presets and process names it did not make", async () => {
     const exec = vi.fn(ok);
     const runner = createDefaultHostRunner({ ...local, exec });

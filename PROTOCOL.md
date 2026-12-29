@@ -46,7 +46,7 @@ The first delivery also carries the room rules and roster above the text.
 | `consensus` | | the peers agree |
 | `card` | `card`, `title`, `notes`, `column` | changes the card `card` on the project's task board, or adds one when `card` is left out (`title` needed). `column` is `todo`, `in_progress`, `review` or `done` |
 
-A card sent from the board starts `[card <id>]`. The hub records a verified agent's `card` lines and the app's core applies them, including those sent while it was closed. The room has to belong to a project.
+A card sent from the board is marked `[card <id>]`. The hub records a verified agent's `card` lines and the app's core applies them, including those sent while it was closed. The room has to belong to a project.
 
 Every other type is the hub's and is dropped from what an agent sends.
 
