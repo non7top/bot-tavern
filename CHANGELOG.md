@@ -1,5 +1,78 @@
 # Changelog
 
+## [0.21.0](https://github.com/non7top/bot-tavern/compare/v0.20.0...v0.21.0) (2026-12-29)
+
+
+### Features
+
+* **app:** add a task board per project ([6f24737](https://github.com/non7top/bot-tavern/commit/6f247377779563c45f62ce1657857d5c84a4f1ff))
+* **app:** add a task board per project ([d72ea5a](https://github.com/non7top/bot-tavern/commit/d72ea5af04520eba25eeac17e74473b846f5b7ab))
+* **app:** add project sidebar and extract chats plugin ([130af14](https://github.com/non7top/bot-tavern/commit/130af14b4a7099b65dc377c2960312624750ea4c))
+* **app:** add project sidebar and extract chats plugin ([7a34ebe](https://github.com/non7top/bot-tavern/commit/7a34ebefe56fe1e5dc0fd31d6dbbbaac39fd0cb9))
+* **app:** add project state and plugin context contract ([7f9c714](https://github.com/non7top/bot-tavern/commit/7f9c714a4aa0b061c00be768b6f328690ab2b26e))
+* **app:** add project state and plugin context contract ([c8d8c4e](https://github.com/non7top/bot-tavern/commit/c8d8c4efc8480a29fbc1250fc6c63e18731c36e4))
+* **app:** add the Agents tab to start and stop agents in a project ([75e8008](https://github.com/non7top/bot-tavern/commit/75e8008db74a42ed3c31dee9a7e7b4e5fdb8b77d))
+* **app:** add the Agents tab to start and stop agents in a project ([1b727f9](https://github.com/non7top/bot-tavern/commit/1b727f9c27444af42e18c457b34cf169be77792a))
+* **app:** connect desktop app to Core instead of chat daemon ([73a33f8](https://github.com/non7top/bot-tavern/commit/73a33f8eeca24beee73927ccc5ebbfb00287a3cd))
+* **app:** connect desktop app to Core instead of chat daemon ([fc153e8](https://github.com/non7top/bot-tavern/commit/fc153e83f4e3026bde0b14bc49f81caac0497414))
+* **app:** replace asg IPC with allow-listed pluginInvoke bridge ([5478919](https://github.com/non7top/bot-tavern/commit/5478919735fd27ce97578a9ae3181dccfce6a49c))
+* **app:** replace asg IPC with allow-listed pluginInvoke bridge ([9d1e43d](https://github.com/non7top/bot-tavern/commit/9d1e43dfde36de65d3dc1965d3607144ad95ae1d))
+* **app:** run a launched agent in its own git worktree and room ([7dd97ce](https://github.com/non7top/bot-tavern/commit/7dd97cee5ccabc7f1cfa0d61c7964ab614b9311d))
+* **app:** run a launched agent in its own git worktree and room ([7b7ea40](https://github.com/non7top/bot-tavern/commit/7b7ea40848c2882c047ab5d8aa9c7d2ba23067a5))
+* **app:** run session search on PluginContext with project filtering ([f9f3d86](https://github.com/non7top/bot-tavern/commit/f9f3d8645faa0c62f0ff3091191efe63e102c63c))
+* **app:** run session search on PluginContext with project filtering ([466499b](https://github.com/non7top/bot-tavern/commit/466499b85daca9596cf159b7eaf8c807afed5fb5))
+* **board:** let agents move, edit and add task cards ([7da548d](https://github.com/non7top/bot-tavern/commit/7da548dbde95eb384264887980b64b3036110a31))
+* **board:** let agents move, edit and add task cards ([9e51c8e](https://github.com/non7top/bot-tavern/commit/9e51c8ead338702bc7b614e92119c4b892bfa9c9))
+* **board:** start an agent on a card and send it the card ([924b6ab](https://github.com/non7top/bot-tavern/commit/924b6abff8b78def7dc93ee2ae31b7cfbd361843))
+* **board:** start an agent on a card and send it the card ([f5cd489](https://github.com/non7top/bot-tavern/commit/f5cd4897ac5abe2ee4584ceaf01308607c788a29))
+* **core:** add allow-listed host runner over local, WSL, and ssh ([e9e4087](https://github.com/non7top/bot-tavern/commit/e9e40871a55700262238dfcafd97675ff6b435ef))
+* **core:** add allow-listed host runner over local, WSL, and ssh ([7e2b77c](https://github.com/non7top/bot-tavern/commit/7e2b77c2fc8db9486b6de876bb9f2a8b4cc0cab1))
+* **core:** add platform-neutral core server and stores ([a4881e3](https://github.com/non7top/bot-tavern/commit/a4881e36f29c562ef4c22cddafe0d80df47e0ffd))
+* **core:** add platform-neutral core server and stores ([2381d2f](https://github.com/non7top/bot-tavern/commit/2381d2fe71853d275895e4babfe0e20107ee0c29))
+* **core:** connect core to chat integrations via @bot-tavern/client ([88b8fb1](https://github.com/non7top/bot-tavern/commit/88b8fb1d4d45cab46198efdec42f9366d321605c))
+* **core:** connect core to chat integrations via @bot-tavern/client ([dbb38c7](https://github.com/non7top/bot-tavern/commit/dbb38c7163c593a04e93f55050f586de6463ca73))
+* **core:** launch preset agents in tmux, off unless --allow-spawn ([a793ff3](https://github.com/non7top/bot-tavern/commit/a793ff3d7b8f65833ed33cdab437b66c5dfb760c))
+* **core:** launch preset agents in tmux, off unless --allow-spawn ([066b354](https://github.com/non7top/bot-tavern/commit/066b3548c1d314647427034e8301379519cceae9))
+* **core:** package standalone Core CLI and add release smoke test ([cbb50c5](https://github.com/non7top/bot-tavern/commit/cbb50c52ef395e71591914264c418184e0a2ad82))
+* **core:** package standalone Core CLI and add release smoke test ([4b92697](https://github.com/non7top/bot-tavern/commit/4b9269748ea7aacc5fb3b28c9d9b8b14b90a070f))
+* **projects:** move a project to a new directory with its history ([8868364](https://github.com/non7top/bot-tavern/commit/8868364675569f9e2bc47c99b1d6f17a0fe0af7e))
+* **projects:** move a project to a new directory with its history ([b140309](https://github.com/non7top/bot-tavern/commit/b1403096d9cac2737fe423a8985b0ef0e9cc2ecf))
+* **protocol:** add core project and plugin data contracts ([5686c30](https://github.com/non7top/bot-tavern/commit/5686c30bf60f6cc1b4d57de1cb8bba55d8e76dc8))
+* **protocol:** add core project and plugin data contracts ([3c5db5a](https://github.com/non7top/bot-tavern/commit/3c5db5a4e1ce4a84fa185748968e1e63e7bcfbed))
+* **rooms:** show image attachments as previews ([7ac8d5d](https://github.com/non7top/bot-tavern/commit/7ac8d5d1ea67f0e916df2b4a3514991a3c9bb49d))
+* **rooms:** show image attachments as previews ([95df7ed](https://github.com/non7top/bot-tavern/commit/95df7ed0b785c98e1a81b62bcddb3dcb3a56fb2b))
+
+
+### Bug Fixes
+
+* **app:** do not show a lost tmux exit status as -1 ([349bc9a](https://github.com/non7top/bot-tavern/commit/349bc9a92eaf217878e6af5be7eee654cbfe3d61))
+* **app:** forward chat link state and stderr details from CoreManager ([ad243b1](https://github.com/non7top/bot-tavern/commit/ad243b15cb6e473568a91ee33ee89616973c14d1))
+* **app:** keep plugin tabs reachable and add render error boundary ([e0b3350](https://github.com/non7top/bot-tavern/commit/e0b3350e2d825311b18bbcbb6466617a1ac43d2f))
+* **app:** keep plugin tabs reachable from standalone rooms ([d40644b](https://github.com/non7top/bot-tavern/commit/d40644b8ecccf9b5228cf5138552a13a71f93a5e))
+* **app:** preserve default plugins on upgrade and show hub link status ([6f7c71f](https://github.com/non7top/bot-tavern/commit/6f7c71fe45d5e77b07cf50d2f96578b522a02546))
+* **app:** reload room history when selecting rooms after live messages ([fc53d89](https://github.com/non7top/bot-tavern/commit/fc53d89e7dae742dd8ca4c4a92466c879ba0c687))
+* **app:** show error screen with reload on uncaught render errors ([dfee42d](https://github.com/non7top/bot-tavern/commit/dfee42d783951fedebdfa3f242177b6a4fcf4c08))
+* **app:** stop room headers piling up when switching rooms ([4fac24f](https://github.com/non7top/bot-tavern/commit/4fac24f9c4217bfca9c34ecd8e030484a77cf485))
+* **app:** stop room headers piling up when switching rooms ([a611fda](https://github.com/non7top/bot-tavern/commit/a611fda8eae41fab6b27ea170551753a4965a6c4))
+* **app:** track downstream chat state and flush outbox on chat resync ([5959351](https://github.com/non7top/bot-tavern/commit/5959351f7f4216d6a062bd106b35f2489004e571))
+* **core:** do not register home and temporary directories as projects ([bc35bf8](https://github.com/non7top/bot-tavern/commit/bc35bf836f59a6316cead36eb65c88f4f616b448))
+* **core:** do not register home and temporary directories as projects ([e3bcd8f](https://github.com/non7top/bot-tavern/commit/e3bcd8fb92731718b1df396cc67795ac66cc9e43))
+* **core:** emit chat link state and resync on first connect ([8869069](https://github.com/non7top/bot-tavern/commit/8869069a759145519087680491a3c5b5f42fb244))
+* **core:** emit chat_resync on reconnect, prune closed rooms, and fan out prefs ([01793ca](https://github.com/non7top/bot-tavern/commit/01793ca5e4bdf421f73edbc11477a496102f91ea))
+* **core:** keep stdio core alive for attached peers and offline smoke ([32ceaba](https://github.com/non7top/bot-tavern/commit/32ceabae8fd25df51683d3b6c6558759ac838e41))
+* **core:** wire ChatPool in Core CLI and attach stdio to running daemon ([d6d4a59](https://github.com/non7top/bot-tavern/commit/d6d4a59a00fdc3f9e7e519e04b4be64e2b81bb0d))
+* **hub:** answer a send once the message is journaled, not after delivery ([58996c4](https://github.com/non7top/bot-tavern/commit/58996c431b72216598a5ad8eb31d254d530ccfab))
+* **hub:** answer a send once the message is journaled, not after delivery ([5a4ce7f](https://github.com/non7top/bot-tavern/commit/5a4ce7f35e341a49f926586460681106a9db141d))
+* **protocol:** accept a payload separator whose trailing space was stripped ([53d4ef4](https://github.com/non7top/bot-tavern/commit/53d4ef41033a569fce6d975bb7ed7d54ea061830))
+* **protocol:** accept a payload separator whose trailing space was stripped ([f7b7656](https://github.com/non7top/bot-tavern/commit/f7b76567a6b8d9fa1d0a0804def39709d3745907))
+* **protocol:** move create_room.projectId and add machine qualifiers ([4c83a7d](https://github.com/non7top/bot-tavern/commit/4c83a7dcf992f2f1cc9a5f7b2f6ecf89768484bd))
+* **protocol:** require lowercase non-reserved plugin and project ids ([53639d9](https://github.com/non7top/bot-tavern/commit/53639d9050004803488964cc9ea6ec0d67b10a2f))
+
+
+### Dependencies
+
+* bump the npm-dev-dependencies group with 5 updates ([355503a](https://github.com/non7top/bot-tavern/commit/355503a8d718f5066b55b7c5b2487e9fda4a30a9))
+
 ## [0.20.0](https://github.com/non7top/bot-tavern/compare/v0.14.0...v0.20.0) (2026-12-26)
 
 
