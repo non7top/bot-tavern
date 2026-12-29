@@ -58,7 +58,7 @@ it("moves and sends cards, keeping what it cannot show", async () => {
   expect(container.querySelector('[aria-label="Review"]')?.textContent).toContain("fix login");
 
   await click("Send to chat");
-  expect(call).toHaveBeenCalledWith("send_message", { roomId: "/work/demo", text: "fix login\n\nsee the log", machine: "wsl" });
+  expect(call).toHaveBeenCalledWith("send_message", { roomId: "/work/demo", text: "[card c1] fix login\n\nsee the log", machine: "wsl" });
 });
 
 it("adds a card to an empty board and reports a refused save", async () => {

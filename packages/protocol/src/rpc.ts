@@ -1,3 +1,4 @@
+import type { CardUpdate } from "./board.js";
 import type { PluginDataEntry } from "./pluginData.js";
 import type { AgentRoles, ChatMessage, HubSettings, PeerStatus, Project, Room, RulesInfo, ServerCapabilities } from "./types.js";
 
@@ -42,6 +43,8 @@ export interface ChatCommandMap {
   set_hub_settings: { params: Partial<HubSettings>; result: HubSettings };
   /** Adds the user's reaction to a message, or takes it back if it is already there. */
   react: { params: { messageId: string; emoji: string }; result: { message: ChatMessage } };
+  /** Board changes agents asked for after `after`; `journal` changes when the hub's history is a new one. */
+  list_card_updates: { params: { after: number }; result: { journal: string; updates: CardUpdate[] } };
   resolve_message: {
     params: { messageId: string; action: MessageAction; roomId?: string; handle?: string };
     result: { message: ChatMessage };
@@ -77,6 +80,7 @@ export const CHAT_COMMAND_NAMES = [
   "set_hub_settings",
   "react",
   "resolve_message",
+  "list_card_updates",
 ] as const satisfies readonly ChatCommandName[];
 
 const _allChatCommandsListed: Exclude<ChatCommandName, (typeof CHAT_COMMAND_NAMES)[number]> extends never ? true : never = true;
@@ -150,6 +154,7 @@ export interface ChatEventMap {
   message_updated: { message: ChatMessage };
   peer_status_changed: { roomId: string; handle: string; status: PeerStatus };
   room_paused: { roomId: string };
+  cards_changed: Record<string, never>;
 }
 
 export type ChatEventName = keyof ChatEventMap;
@@ -160,6 +165,7 @@ export const CHAT_EVENT_NAMES = [
   "message_updated",
   "peer_status_changed",
   "room_paused",
+  "cards_changed",
 ] as const satisfies readonly ChatEventName[];
 
 const _allChatEventsListed: Exclude<ChatEventName, (typeof CHAT_EVENT_NAMES)[number]> extends never ? true : never = true;

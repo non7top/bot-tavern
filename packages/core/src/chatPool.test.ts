@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { Hub, HubServer } from "@bot-tavern/hub";
 import { Journal, type Transport } from "@bot-tavern/hub-core";
-import { type PeerInfo, PROTOCOL_VERSION, type Room } from "@bot-tavern/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { type CardUpdate, type PeerInfo, PROTOCOL_VERSION, type Room } from "@bot-tavern/protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatPool, type ChatClientLike, type ChatTarget } from "./chatPool.js";
 import { Core } from "./core.js";
 import { ERR_INVALID } from "./errors.js";
@@ -28,7 +28,9 @@ function makeFakeChatClient(initialRooms: Room[]): {
   setState: (state: "connecting" | "connected" | "disconnected" | "stopped", detail?: string) => void;
   addMessage: (roomId: string, text: string, createdAt: number) => void;
   calls: Array<{ method: string; params: unknown }>;
+  cards: CardUpdate[];
 } {
+  const cards: CardUpdate[] = [];
   let state: "connecting" | "connected" | "disconnected" | "stopped" = "disconnected";
   let rooms = initialRooms.map((r) => ({ ...r }));
   const messages = new Map<string, Array<Record<string, unknown>>>();
@@ -51,6 +53,7 @@ function makeFakeChatClient(initialRooms: Room[]): {
 
   return {
     calls,
+    cards,
     emit,
     setState,
     addMessage: (roomId, text, createdAt) => {
@@ -83,6 +86,10 @@ function makeFakeChatClient(initialRooms: Room[]): {
         calls.push({ method, params });
         if (method === "list_rooms") {
           return { rooms: rooms.map((r) => ({ ...r })) } as never;
+        }
+        if (method === "list_card_updates") {
+          const { after } = params as { after: number };
+          return { journal: "j1", updates: cards.filter((c) => c.seq > after) } as never;
         }
         if (method === "list_messages") {
           const { roomId } = params as { roomId: string };
@@ -371,5 +378,25 @@ describe("ChatPool integration", () => {
 
     expect(states.at(-1)).toEqual({ machine: "local", state: "connected", detail: undefined });
     expect(resyncs).toContain("local");
+  });
+});
+
+describe("ChatPool card updates", () => {
+  it("catches up on connect and takes new ones when told, without a room being open", async () => {
+    const core = new Core();
+    const { id } = core.addProject({ path: "/srv/app", machine: "local" });
+    const fake = makeFakeChatClient([]);
+    const pool = new ChatPool(core, { makeClient: () => fake.client });
+    cleanups.push(() => pool.stop());
+    const titles = () => (core.getPluginData("kanban", id)?.data as { cards: { title: string }[] } | undefined)?.cards.map((c) => c.title);
+
+    fake.cards.push({ seq: 1, roomId: "/srv/app", by: "alpha", title: "while away" });
+    await pool.add({ machine: "local", endpoint: { kind: "stdio", command: "unused" } as never });
+    await vi.waitFor(() => expect(titles()).toEqual(["while away"]));
+
+    fake.cards.push({ seq: 2, roomId: "/srv/app.worktrees/bt_claude_0000000a", by: "beta", title: "from a worktree" });
+    fake.emit("cards_changed", {});
+    await vi.waitFor(() => expect(titles()).toEqual(["while away", "from a worktree"]));
+    expect(fake.calls.filter((c) => c.method === "list_card_updates").at(-2)?.params).toEqual({ after: 1 });
   });
 });

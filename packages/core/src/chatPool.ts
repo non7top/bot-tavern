@@ -42,6 +42,8 @@ interface Integration {
   rooms: Room[];
   state: ConnectionState;
   detail?: string;
+  /** The last card update taken from this connection. */
+  cardSeq: number;
 }
 
 type ForwardedMethod = Exclude<ChatCommandName, "authenticate" | "ping">;
@@ -62,6 +64,9 @@ const ROOM_SCOPED: ReadonlySet<string> = new Set([
 ]);
 
 const BROADCAST_PREFS: ReadonlySet<string> = new Set(["set_rules", "reset_rules", "set_hub_settings", "set_agent_role"]);
+
+// Enough of a room to find its project, also for one the hub no longer lists.
+const roomOf = (id: string) => ({ id, custom: id.startsWith("room:") }) as Room;
 
 function keyFor(machine: string, roomId: string): string {
   return `${machine}\0${roomId}`;
@@ -139,6 +144,7 @@ export class ChatPool implements ChatBridge {
       client,
       rooms: [],
       state: client.state,
+      cardSeq: 0,
     };
     this.integrations.set(machine, entry);
     this.wire(entry);
@@ -254,6 +260,9 @@ export class ChatPool implements ChatBridge {
         );
         this.core.emit("room_paused", { ...params, machine: entry.machine });
       }),
+      entry.client.on("cards_changed", () => {
+        void this.syncCards(entry).catch((error) => this.onError(entry.machine, error));
+      }),
       entry.client.onState((state, detail) => {
         entry.state = state;
         entry.detail = detail;
@@ -278,6 +287,21 @@ export class ChatPool implements ChatBridge {
     this.applyRooms(entry, rooms);
     this.core.emit("rooms_snapshot", { rooms: this.listRooms() });
     this.core.emit("chat_resync", { machine: entry.machine });
+    // From the start, for whatever arrived while this core was away.
+    entry.cardSeq = 0;
+    await this.syncCards(entry);
+  }
+
+  private async syncCards(entry: Integration): Promise<void> {
+    for (;;) {
+      const { journal, updates } = await entry.client.call("list_card_updates", { after: entry.cardSeq });
+      const last = updates.at(-1);
+      if (!last) {
+        return;
+      }
+      this.core.applyCards(journal, updates, (roomId) => this.decorateRoom(entry.machine, roomOf(roomId)).projectId ?? null);
+      entry.cardSeq = Math.max(entry.cardSeq, last.seq);
+    }
   }
 
   private applyRooms(entry: Integration, rooms: readonly Room[]): void {

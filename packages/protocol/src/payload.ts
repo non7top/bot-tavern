@@ -1,3 +1,5 @@
+import { type CardChange, isCardChange } from "./board.js";
+
 /** The email signature line, trailing space included. */
 export const PAYLOAD_SEPARATOR = "-- ";
 const PREFIX = "%tavern ";
@@ -8,12 +10,13 @@ export type PayloadFrame =
   | { type: "react"; id: number; emoji: string }
   | { type: "file"; path: string; error?: string }
   | { type: "consensus" }
+  | ({ type: "card" } & CardChange)
   | { type: "reaction"; id: number; by: string; emoji: string }
   | { type: "room"; event: "joined" | "left" | "renamed"; who: string; was?: string; agent?: string; project?: string; role?: string }
   | { type: "notice"; text: string };
 
 /** What an agent may write; every other type is the hub's, and is dropped from what an agent sends. */
-export const AGENT_FRAMES: ReadonlySet<PayloadFrame["type"]> = new Set(["ack", "react", "file", "consensus"]);
+export const AGENT_FRAMES: ReadonlySet<PayloadFrame["type"]> = new Set(["ack", "react", "file", "consensus", "card"]);
 
 const isId = (value: unknown) => Number.isInteger(value);
 
@@ -29,6 +32,7 @@ function parseFrame(line: string): PayloadFrame | null {
       (frame.type === "react" && isId(frame.id) && typeof frame.emoji === "string") ||
       (frame.type === "file" && typeof frame.path === "string") ||
       frame.type === "consensus" ||
+      (frame.type === "card" && isCardChange(frame)) ||
       (frame.type === "reaction" && isId(frame.id) && typeof frame.by === "string" && typeof frame.emoji === "string") ||
       (frame.type === "room" && typeof frame.who === "string" && typeof frame.event === "string") ||
       (frame.type === "notice" && typeof frame.text === "string");

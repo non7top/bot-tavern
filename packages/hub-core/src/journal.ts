@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { ChatMessage, Delivery, DeliveryStatus, MessageState, Reaction, Sender, SenderTrust } from "@bot-tavern/protocol";
+import type { CardChange, CardUpdate, ChatMessage, Delivery, DeliveryStatus, MessageState, Reaction, Sender, SenderTrust } from "@bot-tavern/protocol";
 import { hasConsensusMarker } from "./format.js";
 
 const SCHEMA = `
@@ -39,7 +39,17 @@ CREATE TABLE IF NOT EXISTS reactions (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (inbound_id, handle, emoji)
 );
+CREATE TABLE IF NOT EXISTS card_updates (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id TEXT NOT NULL,
+  handle TEXT NOT NULL,
+  change TEXT NOT NULL,
+  received_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
+
+const CARD_PAGE = 200;
 
 export interface NewEntry {
   roomId: string;
@@ -82,6 +92,26 @@ export class Journal {
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec(SCHEMA);
+    this.db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('id', ?)").run(randomUUID());
+  }
+
+  /** Stays with this history, so a reader can tell that sequence numbers started over. */
+  id(): string {
+    return (this.db.prepare("SELECT value FROM meta WHERE key = 'id'").get() as { value: string }).value;
+  }
+
+  addCardUpdate(roomId: string, handle: string, change: CardChange, now = Date.now()): void {
+    this.db
+      .prepare("INSERT INTO card_updates (room_id, handle, change, received_at) VALUES (?, ?, ?, ?)")
+      .run(roomId, handle, JSON.stringify(change), now);
+  }
+
+  /** The next page of changes after `after`, oldest first. */
+  cardUpdates(after: number): CardUpdate[] {
+    const rows = this.db
+      .prepare("SELECT seq, room_id, handle, change FROM card_updates WHERE seq > ? ORDER BY seq LIMIT ?")
+      .all(after, CARD_PAGE) as unknown as { seq: number; room_id: string; handle: string; change: string }[];
+    return rows.map((row) => ({ ...(JSON.parse(row.change) as CardChange), seq: row.seq, roomId: row.room_id, by: row.handle }));
   }
 
   append(entry: NewEntry): string {
@@ -213,7 +243,7 @@ export class Journal {
   room(roomId: string, limit = 200, before = Number.MAX_SAFE_INTEGER): ChatMessage[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? AND received_at < ? AND state NOT IN ('reaction', 'receipt') ORDER BY seq DESC LIMIT ?)
+        `SELECT * FROM (SELECT * FROM inbound WHERE room_id = ? AND received_at < ? AND state NOT IN ('reaction', 'receipt', 'card') ORDER BY seq DESC LIMIT ?)
          ORDER BY seq`,
       )
       .all(roomId, before, limit) as unknown as InboundRow[];

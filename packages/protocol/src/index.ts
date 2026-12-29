@@ -6,3 +6,4 @@ export * from "./rpc.js";
 export * from "./types.js";
 export * from "./payload.js";
 export * from "./launcher.js";
+export * from "./board.js";

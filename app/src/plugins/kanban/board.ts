@@ -1,5 +1,7 @@
-export const COLUMNS = ["todo", "in_progress", "review", "done"] as const;
-export type Column = (typeof COLUMNS)[number];
+import { BOARD_COLUMNS, type BoardColumn } from "@bot-tavern/protocol";
+
+export const COLUMNS = BOARD_COLUMNS;
+export type Column = BoardColumn;
 
 export const COLUMN_TITLES: Record<Column, string> = { todo: "To do", in_progress: "In progress", review: "Review", done: "Done" };
 
@@ -8,6 +10,8 @@ export interface Card {
   title: string;
   notes: string;
   column: Column;
+  /** The agent that last changed it. */
+  by?: string;
 }
 
 /** `cards` keeps entries this version cannot show, so saving never loses them. */

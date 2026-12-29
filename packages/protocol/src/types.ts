@@ -38,7 +38,7 @@ export interface Sender {
 }
 
 /** Every received message ends in exactly one settled state; none is deleted. "received" is the journaled-but-not-yet-routed state. */
-export type MessageState = "received" | "routed" | "held" | "failed" | "quarantined" | "archived" | "reaction" | "receipt";
+export type MessageState = "received" | "routed" | "held" | "failed" | "quarantined" | "archived" | "reaction" | "receipt" | "card";
 
 export interface PeerInfo {
   handle: string;
