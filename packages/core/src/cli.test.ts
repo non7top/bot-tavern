@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Hub, HubServer } from "@bot-tavern/hub";
 import type { Transport } from "@bot-tavern/hub-core";
 import { LineSplitter, type PeerInfo, PROTOCOL_VERSION } from "@bot-tavern/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist/cli.js");
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -119,21 +119,16 @@ describe("bot-tavern-core CLI", () => {
       projects: true,
     });
 
-    await new Promise<void>((resolve, reject) => {
-      const deadline = setTimeout(() => reject(new Error("timed out waiting for ChatPool projects")), 4000);
-      const timer = setInterval(async () => {
-        const res = await client.call("list_projects", {});
-        const projects = (res.result as { projects: Array<{ path: string }> }).projects;
-        if (projects.some((p) => p.path === realRepoDir)) {
-          clearInterval(timer);
-          clearTimeout(deadline);
-          resolve();
-        }
-      }, 25);
-    });
-
-    const roomsRes = await client.call("list_rooms", {});
-    expect((roomsRes.result as { rooms: Array<{ id: string }> }).rooms.some((r) => r.id === realRepoDir)).toBe(true);
+    await vi.waitFor(
+      async () => {
+        const res = await client.call("list_rooms", {});
+        expect((res.result as { rooms?: Array<{ id: string }> }).rooms?.some((r) => r.id === realRepoDir)).toBe(true);
+      },
+      { timeout: 4000 },
+    );
+    // A temporary directory gets a room but no project.
+    const listed = await client.call("list_projects", {});
+    expect((listed.result as { projects: unknown[] }).projects).toEqual([]);
     client.child.stdin.end();
   });
 
