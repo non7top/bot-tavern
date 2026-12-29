@@ -15,7 +15,7 @@ export interface AgentProcess {
   cwd: string;
   /** The project directory it was started for; differs from `cwd` in a worktree. */
   projectPath: string;
-  /** Null while running; the process stays listed after it exits, until stopped. */
+  /** Null while running, -1 if tmux has no status; the process stays listed after it exits, until stopped. */
   exitCode: number | null;
   startedAt: number;
 }

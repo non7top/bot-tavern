@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Core } from "./core.js";
 import { ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND } from "./errors.js";
 import { createDefaultHostRunner, execHostCommand, type HostCommand } from "./hostRunner.js";
+import { parseProcesses } from "./launcher.js";
 import { CoreInProcessClient } from "./server.js";
 
 const local = { targets: { local: { kind: "local" as const } } };
@@ -88,7 +89,17 @@ describe("launcher gating", () => {
   });
 });
 
+describe("parseProcesses", () => {
+  it("reads the exit status, and marks one tmux did not record", () => {
+    const line = (id: string, dead: string, status: string) => `bt_claude_${id}|${dead}|${status}|1|/srv\t/srv`;
+    const lines = [line("00000001", "0", ""), line("00000002", "1", "3"), line("00000003", "1", "")];
+    expect(parseProcesses(lines.join("\n")).map((p) => p.exitCode)).toEqual([null, 3, -1]);
+  });
+});
+
 describe("launcher with a real tmux", () => {
+  // Not always 3: tmux can lose the status of a pane that exits at once.
+  const ended = expect.any(Number);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bt-launch-"));
   const project = path.join(dir, "pro|ject #1");
   const bin = path.join(dir, "bin");
@@ -128,7 +139,7 @@ describe("launcher with a real tmux", () => {
 
     await vi.waitFor(async () => {
       expect(await call("list_processes")).toMatchObject({
-        data: { processes: [{ name, preset: "claude", cwd: project, exitCode: 3 }] },
+        data: { processes: [{ name, preset: "claude", cwd: project, exitCode: ended }] },
       });
     });
     const read = (await call("read_output", { name })) as LauncherReply<"read_output">;
@@ -138,7 +149,7 @@ describe("launcher with a real tmux", () => {
     expect(await call("restart_agent", { name, cwd: `${dir}/other` })).toMatchObject({ ok: false, code: "not_found" });
     expect(await call("restart_agent", { name, cwd: project })).toEqual({ ok: true, data: { name } });
     await vi.waitFor(async () => {
-      expect(await call("list_processes")).toMatchObject({ data: { processes: [{ name, cwd: project, exitCode: 3 }] } });
+      expect(await call("list_processes")).toMatchObject({ data: { processes: [{ name, cwd: project, exitCode: ended }] } });
     });
     expect(await call("stop_agent", { name })).toEqual({ ok: true, data: {} });
     expect(await call("stop_agent", { name })).toMatchObject({ ok: false, code: "not_found" });
@@ -164,7 +175,7 @@ describe("launcher with a real tmux", () => {
     const { name } = spawned.data;
     const worktree = `${repo}.worktrees/${name}`;
     expect(worktreeParent(worktree)).toBe(repo);
-    const listed = { data: { processes: [{ name, cwd: worktree, projectPath: repo, exitCode: 3 }] } };
+    const listed = { data: { processes: [{ name, cwd: worktree, projectPath: repo, exitCode: ended }] } };
     await vi.waitFor(async () => expect(await call("list_processes")).toMatchObject(listed));
     fs.writeFileSync(path.join(worktree, "work.txt"), "kept");
 

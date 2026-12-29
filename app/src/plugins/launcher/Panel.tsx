@@ -132,7 +132,7 @@ export function LauncherPanel({ context }: PluginPanelProps) {
         {processes.map((p) => (
           <div key={p.name} className="asg-item">
             <strong>
-              {p.preset} - {p.exitCode === null ? "running" : `exited with ${p.exitCode}`}
+              {p.preset} - {p.exitCode === null ? "running" : p.exitCode < 0 ? "exited" : `exited with ${p.exitCode}`}
             </strong>
             <small>
               started {new Date(p.startedAt).toLocaleString()} - tmux attach -t {p.name}

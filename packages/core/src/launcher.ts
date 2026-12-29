@@ -41,7 +41,7 @@ export function parseProcesses(stdout: string): AgentProcess[] {
         preset,
         cwd,
         projectPath: projectPath || cwd,
-        // A pane killed by a signal is dead with no status.
+        // No status after a signal, and tmux 3.3a now and then loses that of a pane that exits at once.
         exitCode: dead === "1" ? Number(status || -1) : null,
         startedAt: Number(created) * 1000,
       });
