@@ -238,6 +238,11 @@ const OFFLINE_ERROR = /not connected|no chat integration connected|chat integrat
       dispatch({ type: "project", project });
       return project;
     },
+    async moveProject(projectId: string, path: string) {
+      const { project } = await call<{ project: Project }>("move_project", { projectId, path });
+      dispatch({ type: "project", project });
+      return project;
+    },
     async removeProject(projectId: string) {
       const { project } = await call<{ project: Project }>("remove_project", { projectId });
       dispatch({ type: "project", project });

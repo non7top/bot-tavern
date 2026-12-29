@@ -94,6 +94,27 @@ export class Registry {
     this.custom.set(room.id, { ...entry, title });
   }
 
+  resolve(dir: string): string {
+    return this.realpath(dir);
+  }
+
+  /** Moves a directory room's saved name and guests to another id and forgets the old, empty room. */
+  move(from: string, to: string): void {
+    const old = this.custom.get(from);
+    if (old) {
+      const target = this.custom.get(to);
+      const members = [...new Set([...(target?.members ?? []), ...old.members])];
+      this.custom.set(to, { id: to, title: target?.title ?? old.title, members, closed: false });
+      this.custom.delete(from);
+      const room = this.rooms.get(to);
+      if (room && !target) {
+        room.title = old.title;
+      }
+    }
+    this.rooms.delete(from);
+    this.responders.delete(from);
+  }
+
   /** Takes effect at the next sync. */
   invite(roomId: string, sessionId: string): void {
     this.dismiss(sessionId);

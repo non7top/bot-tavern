@@ -18,7 +18,7 @@ import { applyCardUpdates } from "./board.js";
 import { CoreError, ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND, ERR_UNAVAILABLE } from "./errors.js";
 import type { HostInvokeRequest, HostRunner } from "./hostRunner.js";
 import { PluginDataStore } from "./pluginData.js";
-import { ProjectStore } from "./projects.js";
+import { normalizeProjectPath, ProjectStore } from "./projects.js";
 
 interface Welcome {
   machine: string;
@@ -145,6 +145,45 @@ export class Core {
     const project = this.projects.rename(projectId, title);
     this.emit("projects_snapshot", { projects: this.listProjects() });
     return project;
+  }
+
+  /** The history moves first: if that fails the project stays where it was, and trying again is safe. */
+  async moveProject(projectId: string, rawPath: string): Promise<Project> {
+    const project = this.projects.get(projectId);
+    if (!project) {
+      throw new CoreError(ERR_NOT_FOUND, `no project ${projectId}`);
+    }
+    let to = normalizeProjectPath(rawPath);
+    if (!path.posix.isAbsolute(to) && !path.win32.isAbsolute(to)) {
+      throw new CoreError(ERR_INVALID, "a project needs an absolute path");
+    }
+    if (to === project.path) {
+      return project;
+    }
+    this.mustBeFree(to, project);
+    if (this.chatBridge) {
+      // The hub resolves links, and rooms are matched to projects by what it answers.
+      const moved = await this.forwardChat("move_room", { from: project.path, to, machine: project.machine });
+      to = moved.roomId;
+      this.mustBeFree(to, project);
+    }
+    const result = this.projects.move(projectId, to);
+    this.emit("projects_snapshot", { projects: this.listProjects() });
+    if (this.chatBridge) {
+      this.emit("rooms_snapshot", { rooms: this.listRooms() });
+    }
+    return result;
+  }
+
+  /** A project found at the new path by a scan gives way; one with data or rooms of its own does not. */
+  private mustBeFree(to: string, moving: Project): void {
+    const other = this.projects.findByLocation(to, moving.machine);
+    if (!other || other.id === moving.id) {
+      return;
+    }
+    if (this.pluginData.has(other.id) || this.listRooms().some((r) => r.custom && r.projectId === other.id)) {
+      throw new CoreError(ERR_INVALID, `the project ${other.title} already uses that directory`);
+    }
   }
 
   removeProject(projectId: string): Project {

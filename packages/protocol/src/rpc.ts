@@ -29,6 +29,8 @@ export interface ChatCommandMap {
   /** Sends an invited member back to its directory's room. */
   remove_peer: { params: { roomId: string; handle: string }; result: { room: Room } };
   close_room: { params: { roomId: string }; result: Record<string, never> };
+  /** Files a directory room's history under another path; refused while agents run in the old one. */
+  move_room: { params: { from: string; to: string }; result: { roomId: string } };
   set_auto_turns: { params: { roomId: string; max: number }; result: { room: Room } };
   resume_room: { params: { roomId: string; turns?: number }; result: { room: Room } };
   mute_peer: { params: { roomId: string; handle: string; muted: boolean }; result: { room: Room } };
@@ -66,6 +68,7 @@ export const CHAT_COMMAND_NAMES = [
   "invite_peer",
   "remove_peer",
   "close_room",
+  "move_room",
   "set_auto_turns",
   "resume_room",
   "mute_peer",
@@ -100,6 +103,8 @@ export interface CoreOnlyCommandMap {
   add_project: { params: { title?: string; path: string; machine?: string }; result: { project: Project } };
   rename_project: { params: { projectId: string; title: string }; result: { project: Project } };
   remove_project: { params: { projectId: string }; result: { project: Project } };
+  /** Repoints a project at a new directory, taking its chat history along. */
+  move_project: { params: { projectId: string; path: string }; result: { project: Project } };
   create_room: { params: { title: string; projectId?: string; machine?: string }; result: { room: Room } };
   get_plugin_data: { params: { pluginId: string; projectId: string }; result: { entry: PluginDataEntry | null } };
   /** `expectedRevision: 0` creates a new entry; any mismatch rejects with conflict. */
@@ -124,6 +129,7 @@ export const COMMAND_NAMES = [
   "add_project",
   "rename_project",
   "remove_project",
+  "move_project",
   "get_plugin_data",
   "set_plugin_data",
   "host_invoke",

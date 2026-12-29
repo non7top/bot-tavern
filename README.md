@@ -47,7 +47,7 @@ On Windows, download `bot-tavern-<version>-setup.exe` (installer) or `bot-tavern
 
 ## Plugins
 
-A directory with a running agent shows up as a project by itself, except a home directory or one under `/tmp` or `/var/tmp`; "Add project" takes those too.
+A directory with a running agent shows up as a project by itself, except a home directory or one under `/tmp` or `/var/tmp`; "Add project" takes those too. After moving a repository, "Move" on its project points it at the new directory and takes its chat history, cards and name along; stop the agents in the old one first.
 
 "Plugins" in the app's sidebar turns on optional parts that ship with the app; only Chats is on by default.
 
