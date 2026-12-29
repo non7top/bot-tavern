@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { LauncherReply } from "@bot-tavern/protocol";
+import { type LauncherReply, type Room, worktreeParent } from "@bot-tavern/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Core } from "./core.js";
-import { ERR_METHOD, ERR_NOT_FOUND } from "./errors.js";
+import { ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND } from "./errors.js";
 import { createDefaultHostRunner, execHostCommand, type HostCommand } from "./hostRunner.js";
 import { CoreInProcessClient } from "./server.js";
 
@@ -52,7 +52,29 @@ describe("launcher gating", () => {
     expect(tmux?.args).not.toContain("/etc");
 
     core.removeProject(id);
-    expect(() => core.invokeHost(spawnRequest(id), true)).toThrowError(expect.objectContaining({ code: ERR_NOT_FOUND }));
+    await expect(core.invokeHost(spawnRequest(id), true)).rejects.toMatchObject({ code: ERR_NOT_FOUND });
+  });
+
+  it("invites a worktree agent into the chosen room once it joins", async () => {
+    const core = new Core({ spawn: "local", hostRunner: createDefaultHostRunner({ ...local, exec: ok }) });
+    const { id } = core.addProject({ path: "/srv/app" });
+    const room = { id: "room:1", custom: true, machine: "local", projectId: id, peers: [] } as unknown as Room;
+    const call = vi.fn(async () => ({ room }));
+    core.setChatBridge({ listRooms: () => [room], call: call as never });
+    const start = (payload: object) =>
+      core.invokeHost({ ...spawnRequest(id), payload: { projectId: id, preset: "claude", ...payload } }, true);
+
+    await expect(start({ worktree: true, roomId: "room:9" })).rejects.toMatchObject({ code: ERR_NOT_FOUND });
+    await expect(start({ roomId: "room:1" })).rejects.toMatchObject({ code: ERR_INVALID });
+    const reply = (await start({ worktree: true, roomId: "room:1" })) as LauncherReply<"spawn_agent">;
+    if (!reply.ok) {
+      throw new Error(reply.message);
+    }
+    const peer = { sessionId: "s-1", cwd: `/srv/app.worktrees/${reply.data.name}` };
+    const joined = { id: peer.cwd, machine: "local", peers: [peer] } as unknown as Room;
+    core.emit("rooms_snapshot", { rooms: [room, joined] });
+    core.emit("rooms_snapshot", { rooms: [room, joined] });
+    expect(call.mock.calls).toEqual([["invite_peer", { roomId: "room:1", machine: "local", sessionId: "s-1" }]]);
   });
 
   it("refuses other presets and process names it did not make", async () => {
@@ -113,8 +135,44 @@ describe("launcher with a real tmux", () => {
     expect(read.ok && read.data.output).toContain(`started in ${project}`);
     expect(read.ok && read.data.output).toContain("boom");
 
+    expect(await call("restart_agent", { name, cwd: `${dir}/other` })).toMatchObject({ ok: false, code: "not_found" });
+    expect(await call("restart_agent", { name, cwd: project })).toEqual({ ok: true, data: { name } });
+    await vi.waitFor(async () => {
+      expect(await call("list_processes")).toMatchObject({ data: { processes: [{ name, cwd: project, exitCode: 3 }] } });
+    });
     expect(await call("stop_agent", { name })).toEqual({ ok: true, data: {} });
     expect(await call("stop_agent", { name })).toMatchObject({ ok: false, code: "not_found" });
     expect(await call("spawn_agent", { preset: "claude", cwd: `${dir}/missing` })).toMatchObject({ ok: false, code: "not_found" });
+  });
+
+  it("runs an agent in a new worktree and keeps it, also across restart and stop", async () => {
+    const runner = createDefaultHostRunner({ ...local, exec: (cmd) => execHostCommand(cmd) });
+    const call = async (op: string, payload?: unknown) => (await runner.invoke({ pluginId: "launcher", op, payload })) as LauncherReply;
+    const repo = path.join(dir, "re|po #2");
+    fs.mkdirSync(path.join(repo, "sub"), { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "init");
+
+    for (const cwd of [project, path.join(repo, "sub")]) {
+      expect(await call("spawn_agent", { preset: "claude", cwd, worktree: true })).toMatchObject({ ok: false, code: "not_a_repository" });
+    }
+    const spawned = (await call("spawn_agent", { preset: "claude", cwd: repo, worktree: true })) as LauncherReply<"spawn_agent">;
+    if (!spawned.ok) {
+      throw new Error(spawned.message);
+    }
+    const { name } = spawned.data;
+    const worktree = `${repo}.worktrees/${name}`;
+    expect(worktreeParent(worktree)).toBe(repo);
+    const listed = { data: { processes: [{ name, cwd: worktree, projectPath: repo, exitCode: 3 }] } };
+    await vi.waitFor(async () => expect(await call("list_processes")).toMatchObject(listed));
+    fs.writeFileSync(path.join(worktree, "work.txt"), "kept");
+
+    expect(await call("restart_agent", { name, cwd: repo })).toMatchObject({ ok: true });
+    await vi.waitFor(async () => expect(await call("list_processes")).toMatchObject(listed));
+    const read = (await call("read_output", { name })) as LauncherReply<"read_output">;
+    expect(read.ok && read.data.output).toContain(`started in ${worktree}`);
+    await call("stop_agent", { name });
+    expect(fs.readFileSync(path.join(worktree, "work.txt"), "utf-8")).toBe("kept");
   });
 });

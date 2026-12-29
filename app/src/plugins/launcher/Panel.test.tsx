@@ -13,6 +13,7 @@ const process = (name: string, cwd: string, exitCode: number | null = null): Age
   name,
   preset: "claude",
   cwd,
+  projectPath: cwd,
   exitCode,
   startedAt: 0,
 });
@@ -22,6 +23,7 @@ function setup(launcher: boolean, processes: AgentProcess[] = []) {
   const context = {
     project: { id: "p1", title: "demo", path: "/work/demo", machine: "wsl", archived: false, createdAt: 0 },
     capabilities: { ...DEFAULT_CAPABILITIES, launcher },
+    rooms: [],
     invokeHost,
   } as unknown as PluginContext;
   const container = document.createElement("div");
@@ -58,5 +60,9 @@ it("lists this project's agents and starts, stops and restarts them on its machi
 
   invokeHost.mockClear();
   await click("Restart");
-  expect(invokeHost.mock.calls.map(([op]) => op)).toEqual(["stop_agent", "spawn_agent", "list_processes"]);
+  expect(invokeHost).toHaveBeenCalledWith("restart_agent", { projectId: "p1", name: "bt_claude_00000001", machine: "wsl" });
+
+  await act(async () => container.querySelector("input")?.click());
+  await click("Start claude");
+  expect(invokeHost).toHaveBeenCalledWith("spawn_agent", { projectId: "p1", preset: "claude", worktree: true, machine: "wsl" });
 });

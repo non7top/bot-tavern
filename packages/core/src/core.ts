@@ -8,7 +8,9 @@ import {
   type Project,
   type Room,
   type ServerCapabilities,
+  type LauncherReply,
 } from "@bot-tavern/protocol";
+import path from "node:path";
 import { CoreError, ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND, ERR_UNAVAILABLE } from "./errors.js";
 import type { HostInvokeRequest, HostRunner } from "./hostRunner.js";
 import { PluginDataStore } from "./pluginData.js";
@@ -50,6 +52,8 @@ export class Core {
   private hostRunner: HostRunner | null;
   private readonly spawn: NonNullable<CoreOptions["spawn"]>;
   private readonly defaultMachine: string | undefined;
+  /** Agents started in a worktree for a custom room, by worktree directory name. */
+  private readonly invites = new Map<string, { roomId: string; machine: string }>();
 
   constructor(options: CoreOptions = {}) {
     this.projects = new ProjectStore(options.projectsPath);
@@ -97,6 +101,9 @@ export class Core {
   }
 
   emit<K extends EventName>(name: K, params: EventMap[K]): void {
+    if (name === "rooms_snapshot" && this.invites.size > 0) {
+      this.inviteStarted((params as EventMap["rooms_snapshot"]).rooms);
+    }
     const event = { name, params } as CoreEvent;
     for (const listener of this.listeners) {
       listener(event);
@@ -169,12 +176,58 @@ export class Core {
     if (!this.maySpawn(local)) {
       throw new CoreError(ERR_METHOD, "launching agents is not enabled for this connection");
     }
-    return this.hostRunner.invoke(request.op === "spawn_agent" ? this.inProject(request) : request);
+    if (request.op === "spawn_agent") {
+      return this.spawnInProject(request);
+    }
+    return this.hostRunner.invoke(request.op === "restart_agent" ? this.inProject(request) : request);
+  }
+
+  private async spawnInProject(request: HostInvokeRequest): Promise<unknown> {
+    const resolved = this.inProject(request);
+    const { roomId } = (request.payload ?? {}) as { roomId?: unknown };
+    let target: { roomId: string; machine: string } | null = null;
+    if (roomId !== undefined) {
+      const { projectId } = request.payload as { projectId: string };
+      const machine = resolved.machine as string;
+      const room = this.listRooms().find((r) => r.id === roomId && r.machine === machine);
+      if (!room?.custom || room.projectId !== projectId) {
+        throw new CoreError(ERR_NOT_FOUND, "no such room in this project");
+      }
+      // Only a worktree gives the agent a directory of its own to be recognized by.
+      if ((resolved.payload as { worktree?: unknown }).worktree !== true) {
+        throw new CoreError(ERR_INVALID, "choosing a room needs a worktree");
+      }
+      target = { roomId: room.id, machine };
+    }
+    const reply = (await this.hostRunner?.invoke(resolved)) as LauncherReply<"spawn_agent">;
+    if (target && reply.ok) {
+      this.invites.set(reply.data.name, target);
+    }
+    return reply;
+  }
+
+  private inviteStarted(rooms: readonly Room[]): void {
+    for (const room of rooms) {
+      for (const peer of room.peers) {
+        const name = path.posix.basename(peer.cwd);
+        const target = this.invites.get(name);
+        if (!target || room.machine !== target.machine) {
+          continue;
+        }
+        this.invites.delete(name);
+        if (room.id !== target.roomId) {
+          // On failure the agent stays in its worktree's room, still listed under the project.
+          void this.chatBridge
+            ?.call("invite_peer", { ...target, sessionId: peer.sessionId } as CommandMap["invite_peer"]["params"])
+            .catch(() => undefined);
+        }
+      }
+    }
   }
 
   /** Swaps the client's projectId for that project's machine and path. */
   private inProject(request: HostInvokeRequest): HostInvokeRequest {
-    const { projectId, preset } = (request.payload ?? {}) as { projectId?: unknown; preset?: unknown };
+    const { projectId, preset, name, worktree } = (request.payload ?? {}) as Record<"projectId" | "preset" | "name" | "worktree", unknown>;
     if (typeof projectId !== "string") {
       throw new CoreError(ERR_INVALID, "projectId must be a string");
     }
@@ -182,6 +235,6 @@ export class Core {
     if (!project || project.archived) {
       throw new CoreError(ERR_NOT_FOUND, `no active project ${projectId}`);
     }
-    return { ...request, machine: project.machine, payload: { preset, cwd: project.path } };
+    return { ...request, machine: project.machine, payload: { preset, name, worktree, cwd: project.path } };
   }
 }

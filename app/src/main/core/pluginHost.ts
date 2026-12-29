@@ -179,7 +179,7 @@ export function createDefaultPluginHost(
 ): PluginHost {
   const host = new PluginHost();
   // Core checks the arguments and whether launching is allowed; main only limits the ops.
-  host.register(LAUNCHER_PLUGIN_ID, ["spawn_agent", "stop_agent", "list_processes", "read_output"], async (op, payload) => {
+  host.register(LAUNCHER_PLUGIN_ID, ["spawn_agent", "restart_agent", "stop_agent", "list_processes", "read_output"], async (op, payload) => {
     const { machine, ...rest } = asRecord(payload, "payload");
     return launcherFn(op, rest, optStringField({ machine }, "machine"));
   });
