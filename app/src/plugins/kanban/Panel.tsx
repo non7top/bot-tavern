@@ -1,6 +1,7 @@
+import { LAUNCHER_PRESETS, type LauncherPreset, type LauncherReply } from "@bot-tavern/protocol";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { PluginPanelProps } from "../index.js";
-import { addCard, type Board, type Card, COLUMN_TITLES, COLUMNS, type Column, EMPTY_BOARD, listCards, parseBoard, patchCard, removeCard } from "./board.js";
+import { addCard, type Board, type Card, cardMessage, COLUMN_TITLES, COLUMNS, type Column, EMPTY_BOARD, listCards, parseBoard, patchCard, removeCard } from "./board.js";
 
 interface Draft {
   card: Card;
@@ -16,6 +17,8 @@ export function KanbanPanel({ context }: PluginPanelProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [roomId, setRoomId] = useState("");
   const [sent, setSent] = useState<string | null>(null);
+  const [started, setStarted] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const latest = useRef(context);
   latest.current = context;
 
@@ -25,6 +28,7 @@ export function KanbanPanel({ context }: PluginPanelProps) {
   const room = rooms.find((r) => r.id === roomId) ?? rooms[0] ?? null;
   const entry = context?.pluginData.get() ?? null;
   const board = entry ? parseBoard(entry.data) : EMPTY_BOARD;
+  const mayStart = context?.capabilities.launcher ?? false;
   const ready = enabled && project !== null && loaded === project.id && board !== null;
 
   const load = async () => {
@@ -46,6 +50,7 @@ export function KanbanPanel({ context }: PluginPanelProps) {
     setDraft(null);
     setNewTitle("");
     setSent(null);
+    setStarted(null);
     if (enabled && project) {
       void load();
     }
@@ -103,12 +108,45 @@ export function KanbanPanel({ context }: PluginPanelProps) {
     setProblem(null);
     setSent(null);
     try {
-      // The id is what an agent names when it reports back on the card.
-      const text = `[card ${card.id}] ${card.title}${card.notes ? `\n\n${card.notes}` : ""}`;
-      await latest.current?.call("send_message", { roomId: room.id, text, ...(room.machine ? { machine: room.machine } : {}) });
+      const machine = room.machine ? { machine: room.machine } : {};
+      await latest.current?.call("send_message", { roomId: room.id, text: cardMessage(card), ...machine });
       setSent(card.id);
     } catch (error) {
       setProblem(`Not sent: ${(error as Error).message}`);
+    }
+  };
+
+  const startAgent = async (card: Card, preset: LauncherPreset) => {
+    const current = latest.current;
+    if (!current?.project) {
+      return;
+    }
+    const { id, machine } = current.project;
+    setStarting(true);
+    setProblem(null);
+    setStarted(null);
+    try {
+      const reply = await current.invokeHost<LauncherReply<"spawn_agent">>("spawn_agent", {
+        projectId: id,
+        preset,
+        worktree: true,
+        text: cardMessage(card),
+        ...(room?.custom ? { roomId: room.id } : {}),
+        machine,
+      });
+      if (latest.current?.project?.id !== id) {
+        return;
+      }
+      if (!reply.ok) {
+        setProblem(`Not started: ${reply.message}`);
+        return;
+      }
+      setStarted(reply.data.name);
+      await change((b) => patchCard(b, card.id, { column: "in_progress" }));
+    } catch (error) {
+      setProblem(`Not started: ${(error as Error).message}`);
+    } finally {
+      setStarting(false);
     }
   };
 
@@ -144,6 +182,11 @@ export function KanbanPanel({ context }: PluginPanelProps) {
         {problem && (
           <p className="problem" role="alert">
             {problem}
+          </p>
+        )}
+        {started && (
+          <p className="hint">
+            The card goes to the agent when it joins. If it does not join, answer its startup questions with: tmux attach -t {started}
           </p>
         )}
         {ready && (
@@ -193,6 +236,23 @@ export function KanbanPanel({ context }: PluginPanelProps) {
                               <button type="button" onClick={() => void send(card)}>
                                 {sent === card.id ? "Sent" : "Send to chat"}
                               </button>
+                            )}
+                            {mayStart && (
+                              <select
+                                aria-label="Start agent"
+                                disabled={busy || starting}
+                                value=""
+                                onChange={(e) => void startAgent(card, e.target.value as LauncherPreset)}
+                              >
+                                <option value="" disabled>
+                                  Start agent...
+                                </option>
+                                {LAUNCHER_PRESETS.map((preset) => (
+                                  <option key={preset} value={preset}>
+                                    {preset}
+                                  </option>
+                                ))}
+                              </select>
                             )}
                             <button
                               type="button"

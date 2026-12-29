@@ -18,7 +18,7 @@ export const PROTOCOL_RULE = [
   '- A payload block is the end of a message: a blank line, then a line that is exactly "-- " (two hyphens and a space), then one "%tavern {json}" line per item. A message that is only a block starts at the "-- " line. The hub acts on yours and shows the rest as chat.',
   '- A reply confirms you got a message. When one is for you and you have nothing to say yet, send only the block with %tavern {"type":"ack","ids":[<id>]} instead of "ok" or "on it".',
   '- When you agree with a point or support it and have nothing new to add, do not restate it: send only the block with %tavern {"type":"react","id":<id>,"emoji":"\u{1F44D}"}. Use any emoji, for fun too. It wakes nobody.',
-  '- The project has a task board. A message that starts "[card <id>]" is one of its cards: report on it with %tavern {"type":"card","card":"<id>","column":"in_progress"} (columns: todo, in_progress, review, done; "title" and "notes" replace the card\'s). Leave "card" out and give a "title" to add one.',
+  '- The project has a task board. A message marked "[card <id>]" is one of its cards: report on it with %tavern {"type":"card","card":"<id>","column":"in_progress"} (columns: todo, in_progress, review, done; "title" and "notes" replace the card\'s). Leave "card" out and give a "title" to add one.',
 ].join("\n");
 
 const MAX_PENDING_NOTES = 20;

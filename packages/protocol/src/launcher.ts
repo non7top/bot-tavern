@@ -22,8 +22,11 @@ export interface AgentProcess {
 
 export interface LauncherOps {
   list_presets: { payload: Record<string, never>; data: { presets: LauncherPreset[] } };
-  /** `roomId` needs `worktree`: the core invites the agent into that custom room once it joins. */
-  spawn_agent: { payload: { projectId: string; preset: LauncherPreset; worktree?: boolean; roomId?: string }; data: { name: string } };
+  /** `roomId` and `text` need `worktree`: once the agent joins, the core invites it into that custom room and sends it the text. */
+  spawn_agent: {
+    payload: { projectId: string; preset: LauncherPreset; worktree?: boolean; roomId?: string; text?: string };
+    data: { name: string };
+  };
   /** Runs the preset again in the same directory, so a worktree is kept. */
   restart_agent: { payload: { projectId: string; name: string }; data: { name: string } };
   stop_agent: { payload: { name: string }; data: Record<string, never> };

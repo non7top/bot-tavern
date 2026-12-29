@@ -39,6 +39,9 @@ export const listCards = (board: Board): Card[] =>
     column: COLUMNS.includes(card.column) ? card.column : "todo",
   }));
 
+// The id is what an agent names when it reports back on the card.
+export const cardMessage = (card: Card): string => `[card ${card.id}] ${card.title}${card.notes ? `\n\n${card.notes}` : ""}`;
+
 export const addCard = (board: Board, card: Card): Board => ({ ...board, cards: [...board.cards, card] });
 
 export const patchCard = (board: Board, id: string, patch: Partial<Card>): Board => ({

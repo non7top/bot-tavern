@@ -6,6 +6,7 @@ import {
   type EventMap,
   type EventName,
   LAUNCHER_PLUGIN_ID,
+  type PeerInfo,
   type PluginDataEntry,
   type Project,
   type Room,
@@ -18,6 +19,12 @@ import { CoreError, ERR_INVALID, ERR_METHOD, ERR_NOT_FOUND, ERR_UNAVAILABLE } fr
 import type { HostInvokeRequest, HostRunner } from "./hostRunner.js";
 import { PluginDataStore } from "./pluginData.js";
 import { ProjectStore } from "./projects.js";
+
+interface Welcome {
+  machine: string;
+  roomId?: string;
+  text?: string;
+}
 
 export type CoreEvent = { [K in EventName]: { name: K; params: EventMap[K] } }[EventName];
 
@@ -55,8 +62,8 @@ export class Core {
   private hostRunner: HostRunner | null;
   private readonly spawn: NonNullable<CoreOptions["spawn"]>;
   private readonly defaultMachine: string | undefined;
-  /** Agents started in a worktree for a custom room, by worktree directory name. */
-  private readonly invites = new Map<string, { roomId: string; machine: string }>();
+  /** What a started agent is still owed once it joins, by its worktree directory name. */
+  private readonly welcomes = new Map<string, Welcome>();
 
   constructor(options: CoreOptions = {}) {
     this.projects = new ProjectStore(options.projectsPath);
@@ -104,8 +111,8 @@ export class Core {
   }
 
   emit<K extends EventName>(name: K, params: EventMap[K]): void {
-    if (name === "rooms_snapshot" && this.invites.size > 0) {
-      this.inviteStarted((params as EventMap["rooms_snapshot"]).rooms);
+    if (name === "rooms_snapshot" && this.welcomes.size > 0) {
+      this.welcomeStarted((params as EventMap["rooms_snapshot"]).rooms);
     }
     const event = { name, params } as CoreEvent;
     for (const listener of this.listeners) {
@@ -205,43 +212,72 @@ export class Core {
 
   private async spawnInProject(request: HostInvokeRequest): Promise<unknown> {
     const resolved = this.inProject(request);
-    const { roomId } = (request.payload ?? {}) as { roomId?: unknown };
-    let target: { roomId: string; machine: string } | null = null;
-    if (roomId !== undefined) {
+    const { roomId, text } = (request.payload ?? {}) as { roomId?: unknown; text?: unknown };
+    let welcome: Welcome | null = null;
+    if (roomId !== undefined || text !== undefined) {
       const { projectId } = request.payload as { projectId: string };
       const machine = resolved.machine as string;
-      const room = this.listRooms().find((r) => r.id === roomId && r.machine === machine);
-      if (!room?.custom || room.projectId !== projectId) {
-        throw new CoreError(ERR_NOT_FOUND, "no such room in this project");
-      }
       // Only a worktree gives the agent a directory of its own to be recognized by.
       if ((resolved.payload as { worktree?: unknown }).worktree !== true) {
-        throw new CoreError(ERR_INVALID, "choosing a room needs a worktree");
+        throw new CoreError(ERR_INVALID, "a room or a first message needs a worktree");
       }
-      target = { roomId: room.id, machine };
+      welcome = { machine };
+      if (roomId !== undefined) {
+        const room = this.listRooms().find((r) => r.id === roomId && r.machine === machine);
+        if (!room?.custom || room.projectId !== projectId) {
+          throw new CoreError(ERR_NOT_FOUND, "no such room in this project");
+        }
+        welcome.roomId = room.id;
+      }
+      if (text !== undefined) {
+        if (typeof text !== "string" || !text.trim()) {
+          throw new CoreError(ERR_INVALID, "text must be a non-empty string");
+        }
+        if (!this.chatBridge) {
+          throw new CoreError(ERR_UNAVAILABLE, "no chat integration connected");
+        }
+        welcome.text = text;
+      }
     }
     const reply = (await this.hostRunner?.invoke(resolved)) as LauncherReply<"spawn_agent">;
-    if (target && reply.ok) {
-      this.invites.set(reply.data.name, target);
+    if (welcome && reply.ok) {
+      this.welcomes.set(reply.data.name, welcome);
     }
     return reply;
   }
 
-  private inviteStarted(rooms: readonly Room[]): void {
+  private welcomeStarted(rooms: readonly Room[]): void {
     for (const room of rooms) {
       for (const peer of room.peers) {
         const name = path.posix.basename(peer.cwd);
-        const target = this.invites.get(name);
-        if (!target || room.machine !== target.machine) {
-          continue;
+        const welcome = this.welcomes.get(name);
+        if (welcome && room.machine === welcome.machine) {
+          this.welcomes.delete(name);
+          void this.welcome(name, welcome, room.id, peer);
         }
-        this.invites.delete(name);
-        if (room.id !== target.roomId) {
-          // On failure the agent stays in its worktree's room, still listed under the project.
-          void this.chatBridge
-            ?.call("invite_peer", { ...target, sessionId: peer.sessionId } as CommandMap["invite_peer"]["params"])
-            .catch(() => undefined);
-        }
+      }
+    }
+  }
+
+  private async welcome(name: string, { machine, roomId, text }: Welcome, joined: string, peer: PeerInfo): Promise<void> {
+    let room = joined;
+    let handle = peer.handle;
+    if (roomId && roomId !== joined) {
+      try {
+        const reply = await this.forwardChat("invite_peer", { roomId, sessionId: peer.sessionId, machine });
+        room = roomId;
+        // A namesake in that room changes the handle.
+        handle = reply.room.peers.find((p) => p.sessionId === peer.sessionId)?.handle ?? handle;
+      } catch {
+        // The agent stays in its worktree's room, still listed under the project.
+      }
+    }
+    if (text) {
+      try {
+        await this.forwardChat("send_message", { roomId: room, text: `@${handle} ${text}`, machine });
+      } catch {
+        // Kept for the next snapshot, so a lost connection does not lose the message.
+        this.welcomes.set(name, { machine, roomId: room, text });
       }
     }
   }
