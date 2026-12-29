@@ -181,12 +181,31 @@ export class Hub {
     return this.journal.room(roomId, limit, before);
   }
 
-  async sendUserMessage(roomId: string, text: string): Promise<ChatMessage> {
+  /**
+   * The id of the user's message once it is journaled. Delivery goes on without the caller, which would
+   * otherwise keep showing its own copy next to the announced one until the last agent has it.
+   */
+  postUserMessage(roomId: string, text: string): Promise<string> {
+    return new Promise((accepted, refused) => {
+      let journaled = false;
+      this.sendUserMessage(roomId, text, (id) => {
+        journaled = true;
+        accepted(id);
+      }).catch((error: unknown) => {
+        if (journaled) {
+          console.error(`delivery of a user message failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        refused(error);
+      });
+    });
+  }
+
+  async sendUserMessage(roomId: string, text: string, journaled?: (id: string) => void): Promise<ChatMessage> {
     const room = this.mustRoom(roomId);
     // The user speaking restores the budget, so what the guard was holding goes out first, in order.
     room.noteUserMessage();
     await this.releaseHeld(room, "held");
-    return this.router.handle(room, { sender: user, peerPid: null, text });
+    return this.router.handle(room, { sender: user, peerPid: null, text, journaled });
   }
 
   /** The user's reaction goes on, or comes off if it is there already. */

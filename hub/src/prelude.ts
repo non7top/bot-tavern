@@ -78,18 +78,24 @@ export class PreludeTransport implements Transport {
     queue.push({ text, sent });
     this.deferred.set(peer.sessionId, queue);
     if (queue.length >= MAX_DEFERRED) {
-      this.transmit(peer, "").catch(() => undefined);
+      this.send(peer, "").catch(() => undefined);
     }
   }
 
-  async send(peer: PeerInfo, text: string): Promise<void> {
-    await this.transmit(peer, text);
+  /** The last delivery started for each session. */
+  private readonly sending = new Map<string, Promise<void>>();
+
+  /** One at a time per session, so a later message cannot overtake an earlier one or repeat the introduction. */
+  send(peer: PeerInfo, text: string): Promise<void> {
+    const turn = (this.sending.get(peer.sessionId) ?? Promise.resolve()).catch(() => undefined).then(() => this.transmit(peer, text));
+    this.sending.set(peer.sessionId, turn);
+    return turn;
   }
 
   /** Sends what is waiting for a session now, before it changes rooms. A failed send stays queued. */
   async flush(peer: PeerInfo): Promise<void> {
     if (this.deferred.has(peer.sessionId) && !peer.muted) {
-      await this.transmit(peer, "").catch(() => undefined);
+      await this.send(peer, "").catch(() => undefined);
     }
   }
 

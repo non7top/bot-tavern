@@ -96,6 +96,33 @@ describe("attached files", () => {
   });
 });
 
+describe("sending", () => {
+  it("answers once the message is journaled and keeps the order for a slow agent", async () => {
+    const release: (() => void)[] = [];
+    const fast = transport.send.bind(transport);
+    transport.send = async (peer, text) => {
+      if (peer.handle === "beta") {
+        await new Promise<void>((resolve) => release.push(resolve));
+      }
+      await fast(peer, text);
+    };
+
+    const first = await hub.postUserMessage(ROOM, "one");
+    await hub.postUserMessage(ROOM, "two");
+    expect(events.filter((e) => e.name === "message_created")).toHaveLength(2);
+    expect(hub.journal.get(first)?.state).toBe("received");
+    expect(transport.to("beta")).toEqual([]);
+
+    await expect.poll(() => release.length).toBe(1);
+    release[0]?.();
+    await expect.poll(() => release.length).toBe(2);
+    release[1]?.();
+    await expect.poll(() => transport.to("beta").map((text) => text.slice(-3))).toEqual(["one", "two"]);
+    await expect.poll(() => hub.journal.get(first)?.state).toBe("routed");
+    await expect(hub.postUserMessage("/missing", "x")).rejects.toThrow();
+  });
+});
+
 describe("inbound", () => {
   it("routes a verified agent message with the true sender and the room rules on first contact", async () => {
     const message = await hub.onInbound(frame(10, "@beta ready?", "someone-else"));
